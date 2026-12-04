@@ -32,7 +32,6 @@ from storage.question_events import QuestionEvents
 from storage.room_repository import RoomStorageError
 from ui import common, visual
 
-
 logger = logging.getLogger(__name__)
 
 
@@ -71,7 +70,15 @@ class GameFlow:
             st.session_state["route"] = "entry"
             common.rerun()
             return
-        held_reveal = (room.game_state or {}).get("pending_reveals", {}).get(current_player_id)
+        pending_rejections = (room.game_state or {}).get("pending_hot_seat_rejections", {}).get(current_player_id) or []
+        held_rejection = (
+            pending_rejections[0]
+            if room.started and (room.game_state or {}).get("phase") != "results" and pending_rejections
+            else None
+        )
+        held_reveal = (
+            None if held_rejection else (room.game_state or {}).get("pending_reveals", {}).get(current_player_id)
+        )
         if (not room.started or not room.game_state) and not held_reveal:
             visual.waiting_card("Waiting for the host to start…", "")
             if st.button("Back to entry"):
@@ -90,8 +97,8 @@ class GameFlow:
         if room.started:
             self._flush_events(room, state)
         current_player_name = profile.get("name")
-        if held_reveal:
-            state = copy.deepcopy(held_reveal)
+        if held_rejection or held_reveal:
+            state = copy.deepcopy(held_rejection or held_reveal)
         departure = (room.game_state or {}).get("last_departure") or {}
         if departure:
             message = f"{departure.get('name', 'A player')} left the game."
@@ -113,7 +120,7 @@ class GameFlow:
                 state,
                 storyteller,
                 current_player_name,
-                is_host and not held_reveal,
+                is_host and not held_reveal and not held_rejection,
                 is_storyteller,
             )
 
@@ -126,6 +133,8 @@ class GameFlow:
             self._render_theme_phase(room, state, storyteller_id, current_player_id)
         elif phase == "question_generation":
             self._render_question_phase(room, state, storyteller_id, current_player_id)
+        elif phase in {"hot_seat_voting", "hot_seat_rejected", "hot_seat_approved"}:
+            self._render_hot_seat_phase(room, state, storyteller_id, current_player_id)
         elif phase == "answer_entry":
             self._render_answer_phase(room, state, storyteller_id, current_player_id, is_host)
         elif phase == "judgment":
@@ -134,9 +143,13 @@ class GameFlow:
             self._render_guess_phase(room, state, storyteller_id, current_player_id, is_host)
         elif phase == "reveal":
             if state.get("game_mode") == "two_player":
-                self._render_two_player_reveal(room, state, storyteller_id, current_player_id, is_host, held=bool(held_reveal))
+                self._render_two_player_reveal(
+                    room, state, storyteller_id, current_player_id, is_host, held=bool(held_reveal)
+                )
             else:
-                self._render_reveal_phase(room, state, storyteller_id, current_player_id, is_host, held=bool(held_reveal))
+                self._render_reveal_phase(
+                    room, state, storyteller_id, current_player_id, is_host, held=bool(held_reveal)
+                )
         elif phase == "results":
             self._render_results(room, state, is_host)
         else:
@@ -206,15 +219,26 @@ class GameFlow:
         else:
             role = f"Storyteller: {storyteller_name}"
         panel_key = f"{room.room_code}_game_panel"
+
         def toggle_panel(name: str) -> None:
             st.session_state[panel_key] = None if st.session_state.get(panel_key) == name else name
 
         with st.container(key="game_panel_buttons"):
             score_button, settings_button = st.columns(2)
-            score_button.button(":material/leaderboard:", key=f"{room.room_code}_open_scores",
-                                on_click=toggle_panel, args=("scores",), width="stretch")
-            settings_button.button(":material/settings:", key=f"{room.room_code}_open_settings",
-                                   on_click=toggle_panel, args=("settings",), width="stretch")
+            score_button.button(
+                ":material/leaderboard:",
+                key=f"{room.room_code}_open_scores",
+                on_click=toggle_panel,
+                args=("scores",),
+                width="stretch",
+            )
+            settings_button.button(
+                ":material/settings:",
+                key=f"{room.room_code}_open_settings",
+                on_click=toggle_panel,
+                args=("settings",),
+                width="stretch",
+            )
         panel = st.session_state.get(panel_key)
         if panel:
             try:
@@ -231,7 +255,12 @@ class GameFlow:
                 if player_id and not any(player.player_id == player_id for player in room.players):
                     common.rerun()
                     return
-                held = (room.game_state or {}).get("pending_reveals", {}).get(player_id)
+                held_rejections = (room.game_state or {}).get("pending_hot_seat_rejections", {}).get(player_id) or []
+                held = (
+                    held_rejections[0]
+                    if held_rejections and (room.game_state or {}).get("phase") != "results"
+                    else None
+                ) or (room.game_state or {}).get("pending_reveals", {}).get(player_id)
                 latest_state = held or room.game_state or {}
                 if latest_state.get("phase") != state.get("phase"):
                     common.rerun()
@@ -243,15 +272,22 @@ class GameFlow:
             with st.container(border=True, key="card_game_scoreboard"):
                 st.markdown("### Scoreboard")
                 scores = state.get("scores") or {}
-                ordered = sorted(room.players, key=lambda player: (-scores.get(player.player_id, 0), player.name.casefold()))
+                ordered = sorted(
+                    room.players, key=lambda player: (-scores.get(player.player_id, 0), player.name.casefold())
+                )
                 common.show_player_scores(ordered, scores, storyteller_id=self._current_storyteller_id(state))
                 actions, close = st.columns(2)
                 with actions:
                     if st.button("Refresh game view", key=f"{room.room_code}_refresh_view", width="stretch"):
                         common.rerun()
                 with close:
-                    st.button("Close", key=f"{room.room_code}_close_scores", on_click=toggle_panel,
-                              args=("scores",), width="stretch")
+                    st.button(
+                        "Close",
+                        key=f"{room.room_code}_close_scores",
+                        on_click=toggle_panel,
+                        args=("scores",),
+                        width="stretch",
+                    )
         elif panel == "settings":
             with st.container(border=True, key="card_game_settings"):
                 common.show_room_summary(room, show_mode=False, show_room_code=True, player_name=current_player_name)
@@ -266,18 +302,30 @@ class GameFlow:
                         common.rerun()
                     if is_host:
                         with st.popover("End game", key="end_game_popover", width="stretch"):
-                            st.caption("End the game and show the current scores? An unfinished round will not be scored.")
+                            st.caption(
+                                "End the game and show the current scores? An unfinished round will not be scored."
+                            )
                             if st.button("End game now", key="host_end_game", width="stretch"):
                                 self._finalize_results(room, state, manual=True)
                     self._render_leave_game(room)
                 with close:
-                    st.button("Close", key=f"{room.room_code}_close_settings", on_click=toggle_panel,
-                              args=("settings",), width="stretch")
-        st.html(f'<div class="round-context"><span class="round-pill">Round {round_number}</span>'
-                f'<span class="role-pill">{html.escape(role)}</span></div>')
-        if (state.get("phase") in {"answer_entry", "guessing", "judgment", "reveal"}
-                and (state.get("question") or {}).get("translation_fallback")):
-            st.info("This question is shown in English because translation was unavailable or could not preserve player names.")
+                    st.button(
+                        "Close",
+                        key=f"{room.room_code}_close_settings",
+                        on_click=toggle_panel,
+                        args=("settings",),
+                        width="stretch",
+                    )
+        st.html(
+            f'<div class="round-context"><span class="round-pill">Round {round_number}</span>'
+            f'<span class="role-pill">{html.escape(role)}</span></div>'
+        )
+        if state.get("phase") in {"answer_entry", "guessing", "judgment", "reveal"} and (
+            state.get("question") or {}
+        ).get("translation_fallback"):
+            st.info(
+                "This question is shown in English because translation was unavailable or could not preserve player names."
+            )
 
     def _render_leave_game(self, room: Room) -> None:
         player_id = (st.session_state.get("player_profile") or {}).get("player_id")
@@ -289,8 +337,15 @@ class GameFlow:
         with st.popover("Leave game", key="leave_game_popover", on_change="rerun", width="stretch"):
             ends_game = self.game_service.leaving_ends_game(room)
             if ends_game:
-                reason = ("fewer than two players would remain" if len(room.players) - 1 < 2
-                          else "only two players would remain in this standard game")
+                reason = (
+                    "fewer than four players would remain in Hot Seat"
+                    if (room.game_state or {}).get("game_style") == "hot_seat"
+                    else (
+                        "fewer than two players would remain"
+                        if len(room.players) - 1 < 2
+                        else "only two players would remain in this standard game"
+                    )
+                )
                 st.warning(f"Leaving will end the game for everyone because {reason}.")
             else:
                 st.write("Leave permanently? You won't be able to resume this player.")
@@ -298,12 +353,17 @@ class GameFlow:
                     st.caption("The host role will pass to another player.")
             if ends_game:
                 st.caption("Your player will be removed and cannot be resumed.")
-            if st.button("Leave and end game" if ends_game else "Leave game permanently",
-                         key="confirm_leave_game", width="stretch"):
+            if st.button(
+                "Leave and end game" if ends_game else "Leave game permanently",
+                key="confirm_leave_game",
+                width="stretch",
+            ):
                 try:
                     self.game_service.leave_game(room, player_id, confirm_end=ends_game)
                 except (LeaveWouldEndGame, GameStateConflictError):
-                    st.session_state["leave_game_notice"] = "The room changed. Review the updated warning before leaving."
+                    st.session_state["leave_game_notice"] = (
+                        "The room changed. Review the updated warning before leaving."
+                    )
                     common.rerun()
                     return
                 st.session_state.pop("player_profile", None)
@@ -314,8 +374,12 @@ class GameFlow:
                 st.session_state["route"] = "entry"
                 st.session_state["entry_notice"] = "You left the game."
                 common.rerun()
-            st.button("Back to game", key="cancel_leave_game", width="stretch",
-                      on_click=lambda: st.session_state.update(leave_game_popover=False))
+            st.button(
+                "Back to game",
+                key="cancel_leave_game",
+                width="stretch",
+                on_click=lambda: st.session_state.update(leave_game_popover=False),
+            )
 
     # ------------------------------------------------------------------ #
     # Phase renderers
@@ -338,7 +402,7 @@ class GameFlow:
         st.header("Saved for your turn")
         saved = (state.get("saved_questions_by_player") or {}).get(current_player_id, [])
         if saved:
-            groups = [saved[i:i + 5] for i in range(0, len(saved), 5)]
+            groups = [saved[i : i + 5] for i in range(0, len(saved), 5)]
             if len(groups) > 1:
                 st.caption("Scroll sideways to see all saved questions →")
             with st.container(key="saved_question_grid"):
@@ -347,11 +411,17 @@ class GameFlow:
                     with column:
                         for item in list(group):
                             visual.question_card(item["question"])
-                            metadata = " · ".join(str(part).title() for part in (item.get("theme"), item.get("level")) if part)
+                            metadata = " · ".join(
+                                str(part).title() for part in (item.get("theme"), item.get("level")) if part
+                            )
                             if metadata:
                                 st.caption(metadata)
-                            if st.button("Use question", key=f"{room.room_code}_saved_use_{item['save_id']}",
-                                         type="primary", width="stretch"):
+                            if st.button(
+                                "Use question",
+                                key=f"{room.room_code}_saved_use_{item['save_id']}",
+                                type="primary",
+                                width="stretch",
+                            ):
                                 try:
                                     saved_question = prepare_saved_question(item, room.players, storyteller_id)
                                 except ValueError as exc:
@@ -365,13 +435,17 @@ class GameFlow:
                                 state["question_autogen_attempted"] = True
                                 state["phase"] = "question_generation"
                                 self._save_state(room, state)
-                            if st.button("Remove", key=f"{room.room_code}_saved_remove_{item['save_id']}", width="stretch"):
+                            if st.button(
+                                "Remove", key=f"{room.room_code}_saved_remove_{item['save_id']}", width="stretch"
+                            ):
                                 saved.remove(item)
                                 self._queue_event(state, item.get("question_id"), "unsaved")
                                 self._save_state(room, state)
         else:
             st.info("You have no saved questions.")
-        if st.button("Choose a new question", key=f"{room.room_code}_skip_saved_questions", type="primary", width="stretch"):
+        if st.button(
+            "Choose a new question", key=f"{room.room_code}_skip_saved_questions", type="primary", width="stretch"
+        ):
             state["phase"] = "theme_selection"
             self._save_state(room, state)
 
@@ -384,33 +458,76 @@ class GameFlow:
     ) -> None:
         can_act = self._storyteller_can_act(storyteller_id, current_player_id)
         if not can_act:
-            self._render_question_wait(room, storyteller_id)
+            if state.get("game_style") == "hot_seat":
+                storyteller = self._player_lookup(room).get(storyteller_id)
+                name = storyteller.name if storyteller else "The Storyteller"
+                visual.waiting_card(f"{name} is choosing the question vibe", "")
+            else:
+                self._render_question_wait(room, storyteller_id)
             return
 
         st.header("Set the vibe")
-        st.write("You are the Storyteller. Choose a theme and level for this round.")
-        theme_key = f"{room.room_code}_theme_select"
-        saved = (state.get("saved_questions_by_player") or {}).get(current_player_id, [])
-        if saved and st.button("Back to saved questions", key=f"{room.room_code}_back_to_saved_questions"):
-            state["phase"] = "saved_questions"
-            self._save_state(room, state)
-        themes = order_themes_by_distribution(DEFAULT_THEMES, load_questions())
-        saved_theme = str(state.get("selected_theme") or "")
-        if theme_key not in st.session_state or st.session_state[theme_key] not in themes:
-            st.session_state[theme_key] = saved_theme if saved_theme in themes else themes[0]
-        selected = st.pills("Choose a theme", options=themes, key=theme_key, required=True, width="stretch", wrap=True)
-        level_key = f"{room.room_code}_level_select"
-        levels = [Level.SHALLOW.value, Level.DEEP.value]
-        selected_level = str(state.get("selected_level") or Level.SHALLOW.value).lower()
-        if level_key not in st.session_state or st.session_state[level_key] not in levels:
-            st.session_state[level_key] = selected_level if selected_level in levels else levels[0]
-        level = st.segmented_control("Choose a level", options=levels, format_func=str.title, key=level_key, required=True, width="stretch")
-        if st.button("Continue", key=f"{room.room_code}_vibe_confirm", type="primary", width="stretch"):
-            self._clear_question_draft(room, state)
-            state["selected_theme"] = selected
-            state["selected_level"] = level
-            state["phase"] = "question_generation"
-            self._save_state(room, state)
+        with st.container(border=True, key="card_theme_selection"):
+            st.write("You are the Storyteller. Choose a theme and level for this round.")
+            theme_key = f"{room.room_code}_theme_select"
+            saved = (state.get("saved_questions_by_player") or {}).get(current_player_id, [])
+            if (
+                saved
+                and state.get("game_style") != "hot_seat"
+                and st.button("Back to saved questions", key=f"{room.room_code}_back_to_saved_questions")
+            ):
+                state["phase"] = "saved_questions"
+                self._save_state(room, state)
+            themes = order_themes_by_distribution(DEFAULT_THEMES, load_questions())
+            saved_theme = str(state.get("selected_theme") or "")
+            if theme_key not in st.session_state or st.session_state[theme_key] not in themes:
+                st.session_state[theme_key] = saved_theme if saved_theme in themes else themes[0]
+            selected = st.pills(
+                "Choose a theme", options=themes, key=theme_key, required=True, width="stretch", wrap=True
+            )
+            level_key = f"{room.room_code}_level_select"
+            levels = [Level.SHALLOW.value, Level.DEEP.value]
+            selected_level = str(state.get("selected_level") or Level.SHALLOW.value).lower()
+            if level_key not in st.session_state or st.session_state[level_key] not in levels:
+                st.session_state[level_key] = selected_level if selected_level in levels else levels[0]
+            level = st.segmented_control(
+                "Choose a level", options=levels, format_func=str.title, key=level_key, required=True, width="stretch"
+            )
+            confirmation_key = f"{room.room_code}_hot_vibe_confirmation_{state.get('round', 1)}_{storyteller_id}"
+            hot_seat = state.get("game_style") == "hot_seat"
+            confirming = hot_seat and st.session_state.get(confirmation_key, False)
+            if not confirming and st.button(
+                "Confirm" if hot_seat else "Continue",
+                key=f"{room.room_code}_vibe_confirm",
+                type="primary",
+                width="stretch",
+            ):
+                if hot_seat:
+                    st.session_state[confirmation_key] = True
+                    common.rerun()
+                else:
+                    self._clear_question_draft(room, state)
+                    state["selected_theme"] = selected
+                    state["selected_level"] = level
+                    state["phase"] = "question_generation"
+                    self._save_state(room, state)
+            if confirming:
+                st.warning(
+                    "You cannot change the theme or level during this Hot Seat turn, even if a question is rejected."
+                )
+                back, confirm = st.columns(2)
+                if back.button("Go back", key=f"{room.room_code}_hot_vibe_cancel", width="stretch"):
+                    st.session_state.pop(confirmation_key, None)
+                    common.rerun()
+                if confirm.button(
+                    "Confirm and start", key=f"{room.room_code}_hot_vibe_confirm", type="primary", width="stretch"
+                ):
+                    st.session_state.pop(confirmation_key, None)
+                    self._clear_question_draft(room, state)
+                    state["selected_theme"] = selected
+                    state["selected_level"] = level
+                    state["phase"] = "question_generation"
+                    self._save_state(room, state)
 
     def _render_question_phase(
         self,
@@ -420,8 +537,49 @@ class GameFlow:
         current_player_id: Optional[str],
     ) -> None:
         can_act = self._storyteller_can_act(storyteller_id, current_player_id)
-        if not can_act:
-            self._render_question_wait(room, storyteller_id)
+        hot_seat = state.get("game_style") == "hot_seat"
+        generation_owner = state.get("hot_seat_generation_owner") or storyteller_id
+        if (hot_seat and current_player_id != generation_owner) or (not hot_seat and not can_act):
+            if hot_seat and state.get("hot_seat_generation_owner"):
+                visual.waiting_card("Finding the next question…", "")
+            else:
+                self._render_question_wait(room, storyteller_id)
+            if hot_seat and state.get("hot_seat_generation_owner") and current_player_id:
+                if st.button("Retry finding a question", key=f"{room.room_code}_hot_generation_retry", width="stretch"):
+                    try:
+                        self.game_service.claim_hot_seat_generation(room, current_player_id)
+                    except GameStateConflictError:
+                        pass
+                    common.rerun()
+            return
+
+        if hot_seat:
+            if not state.get("question"):
+                st.header("Finding a question")
+                if self._prepare_question(room, state, f"{room.room_code}_question_text_prefill", notify=False):
+                    return
+                bank = load_questions()
+                if room.settings.language.lower() in ("vn", "vi"):
+                    bank = [question for question in bank if has_vietnamese_template(question)]
+                available = {
+                    q["id"]
+                    for q in eligible_questions(
+                        bank,
+                        self._current_theme(state),
+                        self._current_level_value(state),
+                        [],
+                        state.get("confirmed_question_ids") or [],
+                    )
+                }
+                if available and st.button("Restart my question pool", key=f"{room.room_code}_hot_reset_pool"):
+                    seen = state.setdefault("question_seen_by_player", {}).setdefault(storyteller_id, [])
+                    state["question_seen_by_player"][storyteller_id] = [qid for qid in seen if qid not in available]
+                    state["question_autogen_attempted"] = False
+                    self._save_state(room, state)
+                if not available:
+                    st.warning(
+                        "No questions remain for this theme and level. The host can end the game from Game settings."
+                    )
             return
 
         st.header("Your question")
@@ -435,7 +593,7 @@ class GameFlow:
             setup, change = st.columns([3, 1.35], gap="small", vertical_alignment="center")
             setup.html(
                 '<div class="question-setup-text">'
-                f'<span>{html.escape(current_theme)} · {html.escape(current_level.title())}</span></div>'
+                f"<span>{html.escape(current_theme)} · {html.escape(current_level.title())}</span></div>"
             )
             theme_slot = change.empty()
             change_theme_clicked = theme_slot.button(
@@ -457,7 +615,9 @@ class GameFlow:
                 visual.question_card(question_data.get("question") or "")
                 manual_value = question_data.get("question", "")
             if question_data.get("translation_fallback"):
-                st.warning("Translation is unavailable or could not preserve player names. This question is shown in English.")
+                st.warning(
+                    "Translation is unavailable or could not preserve player names. This question is shown in English."
+                )
             if question_data.get("assisted_sampling_unavailable"):
                 st.caption("Personalized selection is temporarily unavailable; showing a random question.")
 
@@ -484,9 +644,7 @@ class GameFlow:
             if eligible_questions(pool, current_theme, current_level, [], confirmed) and st.button(
                 "Restart my question pool"
             ):
-                matching = {
-                    q["id"] for q in eligible_questions(pool, current_theme, current_level, [], confirmed)
-                }
+                matching = {q["id"] for q in eligible_questions(pool, current_theme, current_level, [], confirmed)}
                 state.setdefault("question_seen_by_player", {})[storyteller] = [
                     qid for qid in seen if qid not in matching
                 ]
@@ -497,33 +655,60 @@ class GameFlow:
         confirm_slot = st.empty()
         change_slot = st.empty()
         edit_slot = st.empty()
-        confirm_clicked = confirm_slot.button("Confirm question", key=f"{room.room_code}_question_confirm", type="primary", icon=":material/check:", width="stretch")
-        change_clicked = change_slot.button("Change question", key=f"{room.room_code}_question_change", icon=":material/shuffle:", width="stretch")
+        confirm_clicked = confirm_slot.button(
+            "Confirm question",
+            key=f"{room.room_code}_question_confirm",
+            type="primary",
+            icon=":material/check:",
+            width="stretch",
+        )
+        change_clicked = change_slot.button(
+            "Change question", key=f"{room.room_code}_question_change", icon=":material/shuffle:", width="stretch"
+        )
+
         def toggle_question_edit() -> None:
             editing = st.session_state.get(editing_key, False)
             st.session_state[editing_key] = not editing
             st.session_state[manual_key] = question_data.get("question", "")
 
         edit_label = "Cancel edit" if st.session_state.get(editing_key, False) else "Edit question"
-        edit_slot.button(edit_label, key=f"{room.room_code}_question_edit", on_click=toggle_question_edit,
-                  icon=":material/edit:", width="stretch")
+        edit_slot.button(
+            edit_label,
+            key=f"{room.room_code}_question_edit",
+            on_click=toggle_question_edit,
+            icon=":material/edit:",
+            width="stretch",
+        )
         if change_theme_clicked:
             theme_slot.button("Changing…", key=f"{room.room_code}_theme_loading", disabled=True, width="stretch")
-            confirm_slot.button("Confirm question", key=f"{room.room_code}_confirm_busy", disabled=True, width="stretch")
-            change_slot.button("Change question", key=f"{room.room_code}_change_theme_busy", disabled=True, width="stretch")
+            confirm_slot.button(
+                "Confirm question", key=f"{room.room_code}_confirm_busy", disabled=True, width="stretch"
+            )
+            change_slot.button(
+                "Change question", key=f"{room.room_code}_change_theme_busy", disabled=True, width="stretch"
+            )
             edit_slot.button(edit_label, key=f"{room.room_code}_edit_busy", disabled=True, width="stretch")
             self._clear_question_draft(room, state, clear_widgets=False)
             state["phase"] = "theme_selection"
             self._save_state(room, state, clear_on_success=self._question_draft_keys(room)[1:])
         if change_clicked:
             theme_slot.button("Change", key=f"{room.room_code}_theme_busy", disabled=True, width="stretch")
-            confirm_slot.button("Confirm question", key=f"{room.room_code}_confirm_busy", disabled=True, width="stretch")
-            change_slot.button("Finding a question…", key=f"{room.room_code}_question_loading", disabled=True,
-                               icon=":material/progress_activity:", width="stretch")
+            confirm_slot.button(
+                "Confirm question", key=f"{room.room_code}_confirm_busy", disabled=True, width="stretch"
+            )
+            change_slot.button(
+                "Finding a question…",
+                key=f"{room.room_code}_question_loading",
+                disabled=True,
+                icon=":material/progress_activity:",
+                width="stretch",
+            )
             edit_slot.button(edit_label, key=f"{room.room_code}_edit_busy", disabled=True, width="stretch")
             if self._prepare_question(room, state, prefill_key, notify=True, force=True):
                 return
-            st.session_state[f"{room.room_code}_question_action_error"] = "Could not find another question. Please try again or choose a different theme."
+            st.session_state[f"{room.room_code}_question_action_error"] = (
+                "Could not find another question. Please try again or choose a different theme."
+            )
             common.rerun()
         if confirm_clicked:
             final_question = manual_value.strip()
@@ -538,11 +723,28 @@ class GameFlow:
                 final_question_en = final_question
             else:
                 try:
-                    theme_slot.button("Change", key=f"{room.room_code}_theme_during_confirmation_busy", disabled=True, width="stretch")
-                    confirm_slot.button("Preparing your question…", key=f"{room.room_code}_confirm_loading", disabled=True,
-                                        icon=":material/progress_activity:", width="stretch")
-                    change_slot.button("Change question", key=f"{room.room_code}_change_during_confirmation_busy", disabled=True, width="stretch")
-                    edit_slot.button(edit_label, key=f"{room.room_code}_edit_during_confirmation_busy", disabled=True, width="stretch")
+                    theme_slot.button(
+                        "Change", key=f"{room.room_code}_theme_during_confirmation_busy", disabled=True, width="stretch"
+                    )
+                    confirm_slot.button(
+                        "Preparing your question…",
+                        key=f"{room.room_code}_confirm_loading",
+                        disabled=True,
+                        icon=":material/progress_activity:",
+                        width="stretch",
+                    )
+                    change_slot.button(
+                        "Change question",
+                        key=f"{room.room_code}_change_during_confirmation_busy",
+                        disabled=True,
+                        width="stretch",
+                    )
+                    edit_slot.button(
+                        edit_label,
+                        key=f"{room.room_code}_edit_during_confirmation_busy",
+                        disabled=True,
+                        width="stretch",
+                    )
                     translation_trace = self.llm_service.translate_text_with_trace(
                         final_question,
                         source_language=room.settings.language,
@@ -553,7 +755,9 @@ class GameFlow:
                     final_question_en = translation_trace["text"]
                 except Exception as exc:
                     logger.warning("Edited question translation unavailable (%s)", type(exc).__name__)
-                    st.session_state[f"{room.room_code}_question_action_error"] = "We couldn't translate your edited question. Try again or cancel the edit to use the original."
+                    st.session_state[f"{room.room_code}_question_action_error"] = (
+                        "We couldn't translate your edited question. Try again or cancel the edit to use the original."
+                    )
                     common.rerun()
                     return
             current_question_data = state.get("question") or {}
@@ -583,6 +787,63 @@ class GameFlow:
                 ]
             state["phase"] = "answer_entry"
             self._save_state(room, state)
+
+    def _render_hot_seat_phase(
+        self, room: Room, state: Dict[str, object], storyteller_id: Optional[str], current_player_id: Optional[str]
+    ) -> None:
+        phase = state["phase"]
+        storyteller = current_player_id == storyteller_id
+        question = state.get("question") or {}
+        st.header("Hot Seat")
+        visual.question_context(self._current_theme(state), self._current_level_value(state))
+        visual.question_card(question.get("question", ""), rejected=phase == "hot_seat_rejected")
+        vote_id = state.get("hot_seat_vote_id", "")
+        if phase == "hot_seat_voting":
+            listeners = [p.player_id for p in room.players if p.player_id != storyteller_id]
+            votes = state.get("hot_seat_votes") or {}
+            if storyteller:
+                visual.waiting_card("Your Listeners are judging your question", "")
+            elif current_player_id in votes:
+                visual.waiting_card("Vote submitted", "")
+            elif current_player_id in listeners:
+                with st.container(border=True, key="card_hot_seat_vote"):
+                    left, right = st.columns(2)
+                    with left:
+                        with st.container(key="hot_seat_pass"):
+                            passed = st.button("Pass", key=f"{room.room_code}_vote_pass", width="stretch")
+                    with right:
+                        with st.container(key="hot_seat_take"):
+                            taken = st.button(
+                                "Take", key=f"{room.room_code}_vote_take", type="primary", width="stretch"
+                            )
+                if passed or taken:
+                    try:
+                        self.game_service.cast_hot_seat_vote(
+                            room, current_player_id, "pass" if passed else "take", vote_id
+                        )
+                    except (ValueError, GameStateConflictError) as exc:
+                        st.warning(str(exc))
+                    common.rerun()
+            st.info(f"{sum(pid in votes for pid in listeners)} of {len(listeners)} Listeners have voted.")
+        elif phase == "hot_seat_rejected":
+            if current_player_id and st.button(
+                "Next", key=f"{room.room_code}_hot_continue", type="primary", width="stretch"
+            ):
+                try:
+                    self.game_service.advance_rejected_hot_seat(room, current_player_id, vote_id)
+                except GameStateConflictError:
+                    pass
+                common.rerun()
+        else:
+            # Resume rooms saved by the earlier approval-screen implementation.
+            if storyteller:
+                try:
+                    self.game_service.play_hot_seat_question(room, current_player_id, vote_id)
+                except (ValueError, GameStateConflictError) as exc:
+                    st.warning(str(exc))
+                common.rerun()
+            else:
+                visual.waiting_card("Preparing the question…", "")
 
     def _render_answer_phase(
         self,
@@ -624,24 +885,23 @@ class GameFlow:
         if prefill_key in st.session_state:
             st.session_state[input_key] = st.session_state.pop(prefill_key)
 
-        if is_editing:
-            if current_player_id == storyteller_id:
-                st.write("You are the Storyteller. Submit your answer.")
-            elif state.get("game_mode") == "two_player":
-                st.write("Answer as you think the Storyteller would.")
-            else:
-                st.write("Submit one plausible answer. Do not reveal whether it is yours.")
-
         st.header("Your answer" if is_editing else "Answer submitted")
         if is_editing:
             with st.container(border=True, key=f"card_answer_{room.room_code}"):
+                if current_player_id == storyteller_id:
+                    st.write("You are the Storyteller. Submit your answer.")
+                elif state.get("game_mode") == "two_player":
+                    st.write("Answer as you think the Storyteller would.")
+                else:
+                    st.write("Submit one plausible answer. Do not reveal whether it is yours.")
                 st.text_area("Your answer", key=input_key, placeholder="Type your answer", label_visibility="collapsed")
         else:
             visual.answer_card("Your answer", submitted)
 
         if not is_editing:
-            if st.button("Modify", key=f"{room.room_code}_modify_answer_{current_player_id}",
-                         type="primary", width="stretch"):
+            if st.button(
+                "Modify", key=f"{room.room_code}_modify_answer_{current_player_id}", type="primary", width="stretch"
+            ):
                 state.setdefault("answer_drafts", {})[current_player_id] = submitted
                 submissions.pop(current_player_id, None)
                 state["answer_submissions"] = submissions
@@ -664,6 +924,20 @@ class GameFlow:
                 storyteller_id=storyteller_id,
             )
 
+        if state.get("game_style") == "hot_seat" and current_player_id == storyteller_id:
+            with st.popover("Skip round", key="hot_skip_popover", icon=":material/flag:", width="stretch"):
+                st.write("Each Listener will receive 1 point !")
+                if st.button("Keep playing", key=f"{room.room_code}_hot_keep_playing", width="stretch"):
+                    common.rerun()
+                if st.button("Confirm skip round", key=f"{room.room_code}_hot_skip_confirm", width="stretch"):
+                    try:
+                        self.game_service.skip_hot_seat_round(
+                            room, current_player_id, state.get("hot_seat_vote_id", "")
+                        )
+                    except (ValueError, GameStateConflictError) as exc:
+                        st.warning(str(exc))
+                    common.rerun()
+
         pending_count = sum(player.player_id not in submissions for player in room.players)
         if pending_count > 0:
             if is_editing:
@@ -677,18 +951,27 @@ class GameFlow:
                 message = f"Waiting for {pending_count} {label} to answer…"
                 visual.waiting_card(message, "")
         else:
-            message = ("All answers submitted. Moving to judgment..." if state.get("game_mode") == "two_player"
-                       else "All answers submitted. Moving to guessing...")
+            message = (
+                "All answers submitted. Moving to judgment..."
+                if state.get("game_mode") == "two_player"
+                else "All answers submitted. Moving to guessing..."
+            )
             visual.waiting_card(message, "")
 
         if state.get("game_mode") != "two_player" and is_host:
             with st.popover("Host controls", key="answer_host_controls", width="stretch"):
-                st.caption("Move on without the remaining answers. Players who haven't answered won't have a choice this round.")
+                st.caption(
+                    "Move on without the remaining answers. Players who haven't answered won't have a choice this round."
+                )
                 has_storyteller_answer = bool((submissions.get(storyteller_id) or "").strip())
                 if not has_storyteller_answer:
                     st.caption("The Storyteller must answer before guessing can begin.")
-                if st.button("Continue without all answers", key="host_force_guessing", width="stretch",
-                             disabled=not has_storyteller_answer):
+                if st.button(
+                    "Continue without all answers",
+                    key="host_force_guessing",
+                    width="stretch",
+                    disabled=not has_storyteller_answer,
+                ):
                     state["multiple_choice"] = {
                         "options": self._build_options_from_submissions(
                             room=room,
@@ -723,8 +1006,13 @@ class GameFlow:
             st.error(suggestion_error)
         submit_slot = st.empty()
         suggestion_slot = st.empty()
-        if submit_slot.button(submit_label, key=f"{room.room_code}_submit_answer_{current_player_id}",
-                     type="primary", icon=":material/check:", width="stretch"):
+        if submit_slot.button(
+            submit_label,
+            key=f"{room.room_code}_submit_answer_{current_player_id}",
+            type="primary",
+            icon=":material/check:",
+            width="stretch",
+        ):
             answer = st.session_state.get(input_key, "").strip()
             if not answer:
                 st.error("Answer cannot be empty.")
@@ -749,21 +1037,35 @@ class GameFlow:
                 else:
                     state["multiple_choice"] = {
                         "options": self._build_options_from_submissions(
-                            room=room, storyteller_id=storyteller_id, submissions=submissions,
+                            room=room,
+                            storyteller_id=storyteller_id,
+                            submissions=submissions,
                         )
                     }
                     state["listener_guesses"] = {}
                     state["phase"] = "guessing"
             self._save_state(room, state, clear_on_success=(editing_key,))
 
-        if (state.get("game_mode") != "two_player"
-                and suggestion_slot.button("Suggest answer", key=f"{room.room_code}_suggest_answer_{current_player_id}",
-                              icon=":material/shuffle:", width="stretch")):
+        if state.get("game_mode") != "two_player" and suggestion_slot.button(
+            "Suggest answer",
+            key=f"{room.room_code}_suggest_answer_{current_player_id}",
+            icon=":material/shuffle:",
+            width="stretch",
+        ):
             try:
-                submit_slot.button(submit_label, key=f"{room.room_code}_submit_suggest_busy_{current_player_id}",
-                                   disabled=True, width="stretch")
-                suggestion_slot.button("Thinking of an answer…", key=f"{room.room_code}_suggest_loading_{current_player_id}",
-                                       icon=":material/progress_activity:", disabled=True, width="stretch")
+                submit_slot.button(
+                    submit_label,
+                    key=f"{room.room_code}_submit_suggest_busy_{current_player_id}",
+                    disabled=True,
+                    width="stretch",
+                )
+                suggestion_slot.button(
+                    "Thinking of an answer…",
+                    key=f"{room.room_code}_suggest_loading_{current_player_id}",
+                    icon=":material/progress_activity:",
+                    disabled=True,
+                    width="stretch",
+                )
                 resp = self.llm_service.suggest_answer(
                     question=question,
                     storyteller_name=storyteller_name,
@@ -774,21 +1076,24 @@ class GameFlow:
                 )
                 suggestion = (resp.answer or "").strip()
                 if not suggestion:
-                    st.session_state[suggestion_error_key] = "Could not generate an answer suggestion. Please try again."
+                    st.session_state[suggestion_error_key] = (
+                        "Could not generate an answer suggestion. Please try again."
+                    )
                     common.rerun()
                     return
                 st.session_state[prefill_key] = suggestion
                 common.rerun()
             except Exception as exc:
                 logger.warning("Answer suggestion unavailable (%s)", type(exc).__name__)
-                st.session_state[suggestion_error_key] = "Answer suggestions are unavailable right now. Please write your own answer."
+                st.session_state[suggestion_error_key] = (
+                    "Answer suggestions are unavailable right now. Please write your own answer."
+                )
                 common.rerun()
 
     def _render_two_player_judgment(
         self, room: Room, state: Dict[str, object], storyteller_id: Optional[str], current_player_id: Optional[str]
     ) -> None:
-        st.header("Your decision" if self._storyteller_can_act(storyteller_id, current_player_id)
-                  else "Your answer")
+        st.header("Your decision" if self._storyteller_can_act(storyteller_id, current_player_id) else "Your answer")
         question = (state.get("question") or {}).get("question", "")
         visual.question_context(self._current_theme(state), self._current_level_value(state))
         self._render_save_question(room, state, storyteller_id, current_player_id)
@@ -809,8 +1114,10 @@ class GameFlow:
             (f"{listener.name}'s answer", submissions[listener.player_id], False),
         ):
             card_class = "judgment-card storyteller" if is_storyteller else "judgment-card"
-            st.html(f'<div class="{card_class}"><span class="judgment-author">{html.escape(label)}</span>'
-                    f'<div class="judgment-answer">{html.escape(str(answer))}</div></div>')
+            st.html(
+                f'<div class="{card_class}"><span class="judgment-author">{html.escape(label)}</span>'
+                f'<div class="judgment-answer">{html.escape(str(answer))}</div></div>'
+            )
         st.html(f'<div class="decision-prompt">Does {html.escape(listener.name)}\'s answer match what you meant?</div>')
         if st.button("Correct", key=f"{room.room_code}_judgment_correct", type="primary", width="stretch"):
             judge_answer(state, storyteller_id, listener.player_id, True)
@@ -820,8 +1127,14 @@ class GameFlow:
             self._save_state(room, state)
 
     def _render_two_player_reveal(
-        self, room: Room, state: Dict[str, object], storyteller_id: Optional[str],
-        current_player_id: Optional[str], is_host: bool, *, held: bool = False,
+        self,
+        room: Room,
+        state: Dict[str, object],
+        storyteller_id: Optional[str],
+        current_player_id: Optional[str],
+        is_host: bool,
+        *,
+        held: bool = False,
     ) -> None:
         st.header("The reveal")
         question = (state.get("question") or {}).get("question", "")
@@ -835,7 +1148,12 @@ class GameFlow:
             st.warning("This round has not been judged.")
             return
         scores = state.get("scores") or {}
-        if not held and not summary.get("winners") and scores and max(scores.values()) >= state.get("max_score", float("inf")):
+        if (
+            not held
+            and not summary.get("winners")
+            and scores
+            and max(scores.values()) >= state.get("max_score", float("inf"))
+        ):
             highest = max(scores.values())
             summary["winners"] = [player_id for player_id, score in scores.items() if score == highest]
             self._save_state(room, state, refresh_on_conflict=True)
@@ -844,15 +1162,19 @@ class GameFlow:
         listener = lookup.get(summary.get("listener_id"))
         storyteller = lookup.get(storyteller_id)
         answers = state.get("answer_submissions") or {}
-        for player, player_id, role in ((storyteller, storyteller_id, "Storyteller"),
-                                        (listener, summary.get("listener_id"), "Listener")):
+        for player, player_id, role in (
+            (storyteller, storyteller_id, "Storyteller"),
+            (listener, summary.get("listener_id"), "Listener"),
+        ):
             name = player.name if player else role
             answer = html.escape(str(answers.get(player_id, "")))
             emoji = (getattr(player, "emoji", "") or "") if player else ""
             author = html.escape(f"{emoji} {name} ({role})".strip())
             card_class = "vote-card correct" if role == "Storyteller" else "vote-card"
-            st.html(f'<div class="{card_class}"><div class="vote-content">{answer}</div>'
-                    f'<span class="vote-author">{author}</span></div>')
+            st.html(
+                f'<div class="{card_class}"><div class="vote-content">{answer}</div>'
+                f'<span class="vote-author">{author}</span></div>'
+            )
         visual.decision_status(bool(summary.get("correct")))
         with st.container(border=True, key="card_two_player_points"):
             st.markdown("**Points this round**")
@@ -908,29 +1230,41 @@ class GameFlow:
                 if not display_to_option:
                     st.warning("No eligible answers are available to guess.")
                 else:
-                    storyteller = self._player_lookup(room).get(storyteller_id)
-                    if storyteller:
-                        st.html(f'<p class="guess-instruction">Choose the answer you think belongs to '
-                                f'<strong>{html.escape(storyteller.name)}</strong>.</p>')
-                    st.caption("Your own answer is not shown." + (" Scroll sideways to see all choices." if len(display_to_option) > 5 else ""))
-                    selection_display = st.radio(
-                        "Choose the Storyteller answer",
-                        options=list(display_to_option),
-                        format_func=lambda label: display_to_option[label]["text"],
-                        index=None,
-                        key=f"{room.room_code}_guess_select_{current_player_id}",
-                    )
-                    if st.button("Submit my guess", key=f"{room.room_code}_submit_guess_{current_player_id}",
-                                 type="primary", icon=":material/check:", width="stretch"):
-                        selected = display_to_option.get(selection_display)
-                        if not selected or selected.get("owner_id") == current_player_id:
-                            st.error("Please select another player's answer.")
-                        else:
-                            guesses[current_player_id] = {"label": selected["label"]}
-                            state["listener_guesses"] = guesses
-                            state["invalidated_guesses"] = [pid for pid in state.get("invalidated_guesses", [])
-                                                            if pid != current_player_id]
-                            self._save_state(room, state)
+                    with st.container(border=True, key="card_guess_entry"):
+                        storyteller = self._player_lookup(room).get(storyteller_id)
+                        if storyteller:
+                            st.html(
+                                f'<p class="guess-instruction">Choose the answer you think belongs to '
+                                f"<strong>{html.escape(storyteller.name)}</strong>.</p>"
+                            )
+                        st.caption(
+                            "Your own answer is not shown."
+                            + (" Scroll sideways to see all choices." if len(display_to_option) > 5 else "")
+                        )
+                        selection_display = st.radio(
+                            "Choose the Storyteller answer",
+                            options=list(display_to_option),
+                            format_func=lambda label: display_to_option[label]["text"],
+                            index=None,
+                            key=f"{room.room_code}_guess_select_{current_player_id}",
+                        )
+                        if st.button(
+                            "Submit my guess",
+                            key=f"{room.room_code}_submit_guess_{current_player_id}",
+                            type="primary",
+                            icon=":material/check:",
+                            width="stretch",
+                        ):
+                            selected = display_to_option.get(selection_display)
+                            if not selected or selected.get("owner_id") == current_player_id:
+                                st.error("Please select another player's answer.")
+                            else:
+                                guesses[current_player_id] = {"label": selected["label"]}
+                                state["listener_guesses"] = guesses
+                                state["invalidated_guesses"] = [
+                                    pid for pid in state.get("invalidated_guesses", []) if pid != current_player_id
+                                ]
+                                self._save_state(room, state)
         elif current_player_id == storyteller_id and storyteller_id is not None:
             self._render_storyteller_answers(options, storyteller_id)
         else:
@@ -963,17 +1297,20 @@ class GameFlow:
         cards = []
         for option in options:
             own = option.get("owner_id") == storyteller_id
-            label = '<span class="story-answer-label">Your answer</span>' if own else ''
-            cards.append(f'<div class="story-answer{" own" if own else ""}" role="listitem">'
-                         f'{label}<span>{html.escape(str(option.get("text", "")))}</span></div>')
-        groups = [cards[index:index + 5] for index in range(0, len(cards), 5)]
-        columns = ''.join(f'<div class="story-answer-column" role="list">{"".join(group)}</div>'
-                          for group in groups)
+            label = '<span class="story-answer-label">Your answer</span>' if own else ""
+            cards.append(
+                f'<div class="story-answer{" own" if own else ""}" role="listitem">'
+                f'{label}<span>{html.escape(str(option.get("text", "")))}</span></div>'
+            )
+        groups = [cards[index : index + 5] for index in range(0, len(cards), 5)]
+        columns = "".join(f'<div class="story-answer-column" role="list">{"".join(group)}</div>' for group in groups)
         st.markdown("**Submitted answers**")
         if len(groups) > 1:
             st.caption("Scroll sideways to see all answers →")
-        st.html(f'<div class="story-answer-columns{" multiple" if len(groups) > 1 else ""}" '
-                f'role="region" tabindex="0" aria-label="Submitted answers">{columns}</div>')
+        st.html(
+            f'<div class="story-answer-columns{" multiple" if len(groups) > 1 else ""}" '
+            f'role="region" tabindex="0" aria-label="Submitted answers">{columns}</div>'
+        )
 
     def _render_reveal_phase(
         self,
@@ -981,12 +1318,14 @@ class GameFlow:
         state: Dict[str, object],
         storyteller_id: Optional[str],
         current_player_id: Optional[str],
-        is_host: bool, *, held: bool = False,
+        is_host: bool,
+        *,
+        held: bool = False,
     ) -> None:
         st.header("The reveal")
         question = (state.get("question") or {}).get("question", "")
         visual.question_context(self._current_theme(state), self._current_level_value(state))
-        if not held:
+        if not held and not (state.get("round_summary") or {}).get("hot_seat_skipped"):
             self._render_save_question(room, state, storyteller_id, current_player_id)
         else:
             visual.question_card(question)
@@ -1001,8 +1340,12 @@ class GameFlow:
         else:
             summary = state["round_summary"]
 
+        if summary.get("hot_seat_skipped"):
+            st.info("The Storyteller skipped this round. Each Listener receives 1 point.")
+
         guesses = summary.get("guesses", {})
-        self._render_reveal_choices(options, guesses, lookup)
+        if not summary.get("hot_seat_skipped"):
+            self._render_reveal_choices(options, guesses, lookup)
 
         deltas = summary.get("deltas", {})
         with st.container(border=True, key="card_round_points"):
@@ -1036,8 +1379,11 @@ class GameFlow:
     def _render_reveal_choices(options, guesses, lookup) -> None:
         """Render answer authors and voters together, with one column per five choices."""
         labels = {option.get("label") for option in options}
-        valid = {pid: guess for pid, guess in guesses.items()
-                 if pid in lookup and isinstance(guess, dict) and guess.get("label") in labels}
+        valid = {
+            pid: guess
+            for pid, guess in guesses.items()
+            if pid in lookup and isinstance(guess, dict) and guess.get("label") in labels
+        }
         cards = []
         for option in options:
             label = option.get("label")
@@ -1049,9 +1395,12 @@ class GameFlow:
             thorajit = correct and len(voters) == 1
             share = (100 * len(voters) / len(valid)) if valid else 0
             names = ", ".join(player.name for player in voters) or "nobody"
-            description = html.escape(f"{option.get('text', '')}. Written by {owner.name if owner else 'Unknown'}. "
-                                      f"Guessed by {names}. {len(voters)} of {len(valid)} guesses."
-                                      f"{' Thorajit! Exactly one Listener guessed correctly.' if thorajit else ''}", quote=True)
+            description = html.escape(
+                f"{option.get('text', '')}. Written by {owner.name if owner else 'Unknown'}. "
+                f"Guessed by {names}. {len(voters)} of {len(valid)} guesses."
+                f"{' Thorajit! Exactly one Listener guessed correctly.' if thorajit else ''}",
+                quote=True,
+            )
             # Keep the compact emoji-first design while making the voter identity
             # available on touch and keyboard as well as to screen readers.
             voter_html = "".join(
@@ -1060,20 +1409,27 @@ class GameFlow:
                 f'<span class="vote-voter-name">{html.escape(player.name)}</span></details>'
                 for player in voters
             )
-            badge = ('<span class="vote-correct">✦ Thorajit!</span>' if thorajit else
-                     '<span class="vote-correct">✓ Correct</span>' if correct else '')
-            decoration = visual.thorajit_decoration() if thorajit else ''
-            cards.append(f'''<div class="vote-card{' correct' if correct else ''}{' thor-moment' if thorajit else ''}" role="group" aria-label="{description}">
+            badge = (
+                '<span class="vote-correct">✦ Thorajit!</span>'
+                if thorajit
+                else '<span class="vote-correct">✓ Correct</span>' if correct else ""
+            )
+            decoration = visual.thorajit_decoration() if thorajit else ""
+            cards.append(
+                f"""<div class="vote-card{' correct' if correct else ''}{' thor-moment' if thorajit else ''}" role="group" aria-label="{description}">
                 <div class="vote-background" aria-hidden="true"><div class="vote-fill" style="--share:{share:.2f}%"></div></div>
                 <div class="vote-content"><span>{text}</span><div class="vote-voters">{voter_html}</div></div>
                 <span class="vote-author">{author}</span>{badge}{decoration}
-                </div>''')
-        columns = [cards[index:index + 5] for index in range(0, len(cards), 5)]
+                </div>"""
+            )
+        columns = [cards[index : index + 5] for index in range(0, len(cards), 5)]
         content = "".join(f'<div class="vote-column">{"".join(column)}</div>' for column in columns)
         if len(columns) > 1:
             st.caption("Scroll sideways to see all choices →")
-        st.html(f'<div class="vote-columns{" multiple" if len(columns) > 1 else ""}" tabindex="0" '
-                f'role="region" aria-label="Answer choices and votes">{content}</div>')
+        st.html(
+            f'<div class="vote-columns{" multiple" if len(columns) > 1 else ""}" tabindex="0" '
+            f'role="region" aria-label="Answer choices and votes">{content}</div>'
+        )
 
     def _render_results(self, room: Room, state: Dict[str, object], is_host: bool) -> None:
         recap_key = f"{room.room_code}_show_round_recap"
@@ -1082,13 +1438,21 @@ class GameFlow:
             return
         lookup = self._player_lookup(room)
         scores = state.get("scores") or {}
-        scoreboard = sorted(((player.player_id, scores.get(player.player_id, 0)) for player in room.players),
-                            key=lambda item: (-item[1], lookup[item[0]].name.casefold()))
+        scoreboard = sorted(
+            ((player.player_id, scores.get(player.player_id, 0)) for player in room.players),
+            key=lambda item: (-item[1], lookup[item[0]].name.casefold()),
+        )
         # A manually ended game can have a populated, all-zero scoreboard before
         # anyone has played. Only infer winners when a round was actually played.
-        winner_ids = [] if state.get("no_winner") else state.get("winners") or (
-            [pid for pid, score in scoreboard if score == scoreboard[0][1]]
-            if scoreboard and state.get("completed_rounds") else []
+        winner_ids = (
+            []
+            if state.get("no_winner")
+            else state.get("winners")
+            or (
+                [pid for pid, score in scoreboard if score == scoreboard[0][1]]
+                if scoreboard and state.get("completed_rounds")
+                else []
+            )
         )
         winners = [lookup[pid] for pid in winner_ids if pid in lookup]
         st.header("Final scoreboard")
@@ -1109,20 +1473,29 @@ class GameFlow:
                 rank = index
             previous_score = score
             player = lookup[pid]
-            rows.append(f'<div class="results-row"><b>#{rank}</b> '
-                        f'<span>{html.escape(getattr(player, "emoji", "") or "")} {html.escape(player.name)}</span>'
-                        f'<b>{score} pts</b></div>')
-        groups = [rows[i:i + 5] for i in range(0, len(rows), 5)]
+            rows.append(
+                f'<div class="results-row"><b>#{rank}</b> '
+                f'<span>{html.escape(getattr(player, "emoji", "") or "")} {html.escape(player.name)}</span>'
+                f"<b>{score} pts</b></div>"
+            )
+        groups = [rows[i : i + 5] for i in range(0, len(rows), 5)]
         ranking = "".join(f'<div class="results-rank-column">{"".join(group)}</div>' for group in groups)
-        stats = (self._build_two_player_statistics_html(room, state) if state.get("game_mode") == "two_player"
-                 else self._build_arcade_statistics_html(room, state))
-        cue = '<small>Scroll sideways to see all players →</small>' if len(groups) > 1 else ''
+        stats = (
+            self._build_two_player_statistics_html(room, state)
+            if state.get("game_mode") == "two_player"
+            else self._build_arcade_statistics_html(room, state)
+        )
+        cue = "<small>Scroll sideways to see all players →</small>" if len(groups) > 1 else ""
         rank_class = "results-rank-columns multiple" if len(groups) > 1 else "results-rank-columns"
-        st.html(f'<div class="results-panels"><section class="results-ranking"><h3>🏆 Ranking</h3>{cue}'
-                f'<div class="{rank_class}" tabindex="0" role="region" aria-label="Ranking">{ranking}</div></section>'
-                f'<div class="results-highlights">{stats}</div></div>')
+        st.html(
+            f'<div class="results-panels"><section class="results-ranking"><h3>🏆 Ranking</h3>{cue}'
+            f'<div class="{rank_class}" tabindex="0" role="region" aria-label="Ranking">{ranking}</div></section>'
+            f'<div class="results-highlights">{stats}</div></div>'
+        )
 
-        if state.get("completed_rounds") and st.button("View round recap", key=f"{room.room_code}_open_recap", width="stretch"):
+        if state.get("completed_rounds") and st.button(
+            "View round recap", key=f"{room.room_code}_open_recap", width="stretch"
+        ):
             st.session_state[recap_key] = True
             st.session_state.pop(f"{room.room_code}_recap_round", None)
             common.rerun()
@@ -1139,7 +1512,9 @@ class GameFlow:
                     except GameStateConflictError:
                         st.warning("The game changed. Refresh and try returning to the lobby again.")
                     except RuntimeError:
-                        st.error("Question statistics are waiting to be saved. Please retry when the database is available.")
+                        st.error(
+                            "Question statistics are waiting to be saved. Please retry when the database is available."
+                        )
                     else:
                         st.session_state.pop("active_room_code", None)
                         st.session_state["route"] = "host"
@@ -1171,35 +1546,65 @@ class GameFlow:
 
         index = st.session_state[selection_key]
         previous, selector, following = st.columns([1, 3, 1], vertical_alignment="bottom")
-        previous.button("←", key=f"{room.room_code}_recap_previous", help="Previous round",
-                        disabled=index == 0, on_click=move_round, args=(-1,), width="stretch")
-        selector.selectbox("Round", indices, format_func=lambda i: f"Round {rounds[i].get('round', i + 1)}",
-                           key=selection_key, label_visibility="collapsed")
-        following.button("→", key=f"{room.room_code}_recap_next", help="Next round",
-                         disabled=index == len(rounds) - 1, on_click=move_round, args=(1,), width="stretch")
+        previous.button(
+            "←",
+            key=f"{room.room_code}_recap_previous",
+            help="Previous round",
+            disabled=index == 0,
+            on_click=move_round,
+            args=(-1,),
+            width="stretch",
+        )
+        selector.selectbox(
+            "Round",
+            indices,
+            format_func=lambda i: f"Round {rounds[i].get('round', i + 1)}",
+            key=selection_key,
+            label_visibility="collapsed",
+        )
+        following.button(
+            "→",
+            key=f"{room.room_code}_recap_next",
+            help="Next round",
+            disabled=index == len(rounds) - 1,
+            on_click=move_round,
+            args=(1,),
+            width="stretch",
+        )
         round_data = rounds[st.session_state[selection_key]]
         metadata = " · ".join(str(round_data[key]).title() for key in ("theme", "level") if round_data.get(key))
         if metadata:
-            st.html(f'<div class="round-context"><div class="question-setup-text"><span>{html.escape(metadata)}</span></div></div>')
+            st.html(
+                f'<div class="round-context"><div class="question-setup-text"><span>{html.escape(metadata)}</span></div></div>'
+            )
         question = round_data.get("question")
         if question:
             visual.question_card(str(question))
         else:
             st.caption("The question was not saved for this round.")
         lookup = self._player_lookup(room)
-        if "listener_id" in round_data:
+        if round_data.get("hot_seat_skipped"):
+            st.info("The Storyteller skipped this round. Each Listener received 1 point.")
+            common.show_player_scores(room.players, round_data.get("deltas") or {}, prefix="+")
+        elif "listener_id" in round_data:
             answers = round_data.get("answers") or {}
             if not answers:
                 st.info("The answers were not saved for this round.")
                 return
-            for role, pid in (("Storyteller", round_data.get("storyteller_id")),
-                              ("Listener", round_data.get("listener_id"))):
+            for role, pid in (
+                ("Storyteller", round_data.get("storyteller_id")),
+                ("Listener", round_data.get("listener_id")),
+            ):
                 player = lookup.get(pid)
-                author = html.escape(f"{getattr(player, 'emoji', '') or ''} {player.name if player else role} ({role})".strip())
+                author = html.escape(
+                    f"{getattr(player, 'emoji', '') or ''} {player.name if player else role} ({role})".strip()
+                )
                 answer = html.escape(str(answers.get(pid, "")))
                 card_class = "vote-card correct" if role == "Storyteller" else "vote-card"
-                st.html(f'<div class="{card_class}"><div class="vote-content">{answer}</div>'
-                        f'<span class="vote-author">{author}</span></div>')
+                st.html(
+                    f'<div class="{card_class}"><div class="vote-content">{answer}</div>'
+                    f'<span class="vote-author">{author}</span></div>'
+                )
             visual.decision_status(bool(round_data.get("correct")))
         elif round_data.get("options"):
             self._render_reveal_choices(round_data["options"], round_data.get("guesses") or {}, lookup)
@@ -1439,15 +1844,17 @@ class GameFlow:
 
     def _build_two_player_statistics_html(self, room: Room, state: Dict[str, object]) -> str:
         if not state.get("completed_rounds"):
-            return ("<section class='wg-results-panel'><div class='wg-results-section-title'>"
-                    "💬 How well did you get each other?</div>"
-                    "<div class='wg-results-empty'>No completed rounds yet.</div></section>")
+            return (
+                "<section class='wg-results-panel'><div class='wg-results-section-title'>"
+                "💬 How well did you get each other?</div>"
+                "<div class='wg-results-empty'>No completed rounds yet.</div></section>"
+            )
         cards = []
         totals = []
         for player in room.players:
             stats = player_statistics(state, player.player_id)
             totals.append(stats)
-            accuracy = f"{stats['accuracy'] * 100:.0f}%" if stats['accuracy'] is not None else "—"
+            accuracy = f"{stats['accuracy'] * 100:.0f}%" if stats["accuracy"] is not None else "—"
             cards.append(
                 "<div class='wg-results-stat-card'>"
                 f"<div class='wg-results-stat-title'>{html.escape(player.name)} as Listener</div>"
@@ -1455,19 +1862,22 @@ class GameFlow:
                 f"<div class='wg-results-stat-subtitle'>Shallow: {stats['shallow']} · Deep: {stats['deep']}</div>"
                 "</div>"
             )
-        turns = sum(stats['turns'] for stats in totals)
-        correct = sum(stats['correct'] for stats in totals)
+        turns = sum(stats["turns"] for stats in totals)
+        correct = sum(stats["correct"] for stats in totals)
         shared = f"{correct / turns * 100:.0f}%" if turns else "—"
-        return ("<section class='wg-results-panel'>"
-                "<div class='wg-results-section-title'>💬 How well did you get each other?</div>"
-                f"<div class='wg-results-stat-grid'>{''.join(cards)}</div>"
-                f"<div class='wg-results-stat-subtitle'>Shared understanding: {shared} ({correct} of {turns} correct)</div>"
-                "</section>")
+        return (
+            "<section class='wg-results-panel'>"
+            "<div class='wg-results-section-title'>💬 How well did you get each other?</div>"
+            f"<div class='wg-results-stat-grid'>{''.join(cards)}</div>"
+            f"<div class='wg-results-stat-subtitle'>Shared understanding: {shared} ({correct} of {turns} correct)</div>"
+            "</section>"
+        )
 
     def _build_arcade_statistics_html(self, room: Room, state: Dict[str, object]) -> str:
         stats = self._compute_game_statistics(room, state)
-        empty_notice = ("<div class='wg-results-empty'>No completed rounds yet.</div>"
-                        if not stats["completed_round_count"] else "")
+        empty_notice = (
+            "<div class='wg-results-empty'>No completed rounds yet.</div>" if not stats["completed_round_count"] else ""
+        )
         stat_cards = [
             (
                 "🧠 Mind Reader",
@@ -1494,8 +1904,15 @@ class GameFlow:
                 "Easiest to read",
                 self._format_stat_winners(stats["no_incognito_mode"], "correct guess against them"),
             ),
-            ("📡 Group Telepathy Score", "Correct guesses by the group",
-             f"{stats['group_telepathy_score']:.0f}%" if stats['group_telepathy_score'] is not None else "Not enough data."),
+            (
+                "📡 Group Telepathy Score",
+                "Correct guesses by the group",
+                (
+                    f"{stats['group_telepathy_score']:.0f}%"
+                    if stats["group_telepathy_score"] is not None
+                    else "Not enough data."
+                ),
+            ),
         ]
         cards_html = "".join(
             "<div class='wg-results-stat-card'>"
@@ -1506,12 +1923,16 @@ class GameFlow:
             for title, subtitle, value in stat_cards
         )
         besties = stats["certified_besties"]
-        groups = [besties[index:index + 5] for index in range(0, len(besties), 5)]
+        groups = [besties[index : index + 5] for index in range(0, len(besties), 5)]
         bestie_columns = "".join(
             f"<div class='wg-results-bestie-column'>{''.join(self._build_bestie_card_html(owner, value) for owner, value in group)}</div>"
             for group in groups
         )
-        cue = "<div class='wg-results-stat-subtitle'>Scroll sideways to see all players →</div>" if len(groups) > 1 else ""
+        cue = (
+            "<div class='wg-results-stat-subtitle'>Scroll sideways to see all players →</div>"
+            if len(groups) > 1
+            else ""
+        )
         bestie_class = "wg-results-bestie-columns multiple" if len(groups) > 1 else "wg-results-bestie-columns"
         return (
             "<details class='wg-results-panel'>"
@@ -1575,7 +1996,8 @@ class GameFlow:
             options = round_record.get("options") or []
             options_by_label = {option.get("label"): option for option in options}
             decoy_owners = {
-                option.get("owner_id") for option in options
+                option.get("owner_id")
+                for option in options
                 if option.get("kind") == "listener" and option.get("owner_id") in decoy_opportunities
             }
             for guesser_id, guess in guesses.items():
@@ -1811,8 +2233,9 @@ class GameFlow:
                         raise ValueError("No eligible assisted questions returned")
                 except Exception as exc:
                     # Log the failure category, never provider errors, question text, or credentials.
-                    logger.warning("Assisted selection unavailable (%s); retrying after five more skips.",
-                                   type(exc).__name__)
+                    logger.warning(
+                        "Assisted selection unavailable (%s); retrying after five more skips.", type(exc).__name__
+                    )
                     assisted_ids = []
                     assisted_unavailable = True
                     state["assisted_retry_after_skip"] = skip_count + 5
@@ -1823,9 +2246,12 @@ class GameFlow:
         state["assisted_candidate_ids"] = assisted_ids
         if candidate is None:
             state["question"] = None
-            self._store_state(room, state)
+            self._store_state(room, state, refresh_on_conflict=state.get("game_style") == "hot_seat")
             self._flush_events(room, state)
-            st.info("No more unseen questions for this theme and level. Choose another theme or restart your pool.")
+            if state.get("game_style") == "hot_seat":
+                st.info("No more unseen questions for this theme and level.")
+            else:
+                st.info("No more unseen questions for this theme and level. Choose another theme or restart your pool.")
             return False
         try:
             question_en = candidate.get("display_template") or candidate["text"]
@@ -1869,7 +2295,7 @@ class GameFlow:
                     # Avoid showing a question that names the wrong players.
                     translation_fallback = True
         except Exception as exc:
-            self._store_state(room, state)
+            self._store_state(room, state, refresh_on_conflict=state.get("game_style") == "hot_seat")
             self._flush_events(room, state)
             st.error(f"Content service error: {exc}")
             return False
@@ -1889,10 +2315,17 @@ class GameFlow:
         seen.append(candidate["id"])
         if state.get("assisted_candidate_ids") and state["assisted_candidate_ids"][0] == candidate["id"]:
             state["assisted_candidate_ids"] = state["assisted_candidate_ids"][1:]
-        self._queue_event(state, candidate["id"], "shown")
+        if state.get("game_style") == "hot_seat":
+            state["hot_seat_vote_id"] = str(uuid.uuid4())
+            state["hot_seat_votes"] = {}
+            state["phase"] = "hot_seat_voting"
+            state.pop("hot_seat_generation_owner", None)
+            self._queue_event(state, candidate["id"], "hot_seat_shown")
+        else:
+            self._queue_event(state, candidate["id"], "shown")
         st.session_state[prefill_key] = display
         st.session_state.pop(f"{prefill_key.removesuffix('_prefill')}_editing", None)
-        self._save_state(room, state)
+        self._save_state(room, state, refresh_on_conflict=state.get("game_style") == "hot_seat")
         return True
 
     def _flush_events(self, room: Room, state: Dict[str, object]) -> None:
@@ -1919,18 +2352,28 @@ class GameFlow:
             if refresh_on_conflict:
                 common.rerun()
                 return
-            st.error("The game changed while you were making that choice. Your action was not saved. "
-                     "Please try again; your draft is still here.")
+            st.error(
+                "The game changed while you were making that choice. Your action was not saved. "
+                "Please try again; your draft is still here."
+            )
             st.stop()
         except (OSError, json.JSONDecodeError):
             logger.exception("Room storage could not save the game state")
-            st.error("The game could not be saved. Your action was not saved. Please try again; "
-                     "your draft is still here.")
+            st.error(
+                "The game could not be saved. Your action was not saved. Please try again; " "your draft is still here."
+            )
             st.stop()
 
-    def _save_state(self, room: Room, state: Dict[str, object], *, clear_on_success: tuple[str, ...] = (),
-                    refresh_on_conflict: bool = False, toast_key: Optional[str] = None,
-                    toast_message: Optional[str] = None) -> None:
+    def _save_state(
+        self,
+        room: Room,
+        state: Dict[str, object],
+        *,
+        clear_on_success: tuple[str, ...] = (),
+        refresh_on_conflict: bool = False,
+        toast_key: Optional[str] = None,
+        toast_message: Optional[str] = None,
+    ) -> None:
         self._store_state(room, state, refresh_on_conflict=refresh_on_conflict)
         for key in clear_on_success:
             st.session_state.pop(key, None)
@@ -2025,8 +2468,11 @@ class GameFlow:
 
         active_scores = {p.player_id: state["scores"].get(p.player_id, 0) for p in room.players}
         highest = max(active_scores.values(), default=0)
-        winners = ([pid for pid, score in active_scores.items() if score == highest]
-                   if highest >= room.settings.max_score else [])
+        winners = (
+            [pid for pid, score in active_scores.items() if score == highest]
+            if highest >= room.settings.max_score
+            else []
+        )
         return {
             "guesses": guesses,
             "deltas": deltas,
@@ -2071,8 +2517,7 @@ class GameFlow:
         if not scores:
             return
         top_score = max(scores.values())
-        winners = ([pid for pid, value in scores.items() if value == top_score]
-                   if state.get("completed_rounds") else [])
+        winners = [pid for pid, value in scores.items() if value == top_score] if state.get("completed_rounds") else []
         state["phase"] = "results"
         state["winners"] = winners
         if manual:

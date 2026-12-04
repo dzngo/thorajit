@@ -14,6 +14,8 @@ Thorajit is a social game for two or more players about how well you know and un
 
 With two players, the Storyteller judges the other player’s answer instead. Choose **Shallow** questions for everyday topics or **Deep** questions for more reflective conversations.
 
+With at least four players, the host can select **Hot Seat** in the lobby. The Storyteller confirms a theme and level for the turn, then the Listeners vote Take or Pass on sampled questions using those settings. A question is approved when more than half of the Listeners vote Take. The Storyteller can answer the approved question or skip the round, awarding each Listener one point.
+
 See the [full game rules](docs/rules.md) for scoring and other details.
 
 ## Play locally

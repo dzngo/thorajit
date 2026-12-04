@@ -70,6 +70,7 @@ def show_room_summary(room: Room, display_llm: bool = False, *, show_private_nam
     ])
     if show_mode:
         rows.append(("Mode", "Two players" if mode == "two_player" else "Standard"))
+        rows.append(("Game style", "Hot Seat" if getattr(settings, "game_style", "classic") == "hot_seat" else "Classic"))
     if display_llm:
         rows.append(("Assistant", SUPPORTED_LLM_MODELS.get(settings.llm_model, settings.llm_model)))
     details = "".join(

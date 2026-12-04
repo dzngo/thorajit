@@ -48,6 +48,8 @@ def apply_style() -> None:
     div.stButton button {{ min-height: 3.5rem; border-radius: 999px; font-weight: 900; font-size: 1.12rem; border: 2px solid #9d591e; background: #fff0d4; color: #603112; box-shadow: 0 4px 0 #84512c;
       transition: transform .1s ease, box-shadow .1s ease; }}
     div.stButton > button[kind="primary"] {{ background: #a45617; border-color: #8e4817; color: #fff1d8; box-shadow: 0 5px 0 #69350f; }}
+    .st-key-hot_seat_take div.stButton > button[kind="primary"] {{ background: #63750c; border-color: #4e5f08; color: #fff0d4; box-shadow: 0 4px 0 #4d5c09; }}
+    .st-key-hot_seat_take div.stButton > button[kind="primary"]:hover {{ background: #53640a; color: #fff8ed; }}
     div.stButton button p {{ color: inherit; font-size: 1.15rem; font-weight: 900; }}
     div.stButton button:hover {{ border-color: #6e7b17; color: #603112; background: #f7dfad; }}
     div.stButton > button[kind="primary"]:hover {{ background: #8d4815; color: #fff8ed; }}
@@ -122,6 +124,13 @@ def apply_style() -> None:
       box-shadow: 0 4px 0 #30251f; }}
     .st-key-leave_game_popover [data-testid="stPopoverButton"] {{ background: #ad4438; border-color: #7e2d26;
       box-shadow: 0 4px 0 #7e2d26; }}
+    .st-key-hot_skip_popover [data-testid="stPopoverButton"] {{ background: #ad4438; border-color: #7e2d26;
+      color: #fff0d4; box-shadow: 0 4px 0 #7e2d26; }}
+    .st-key-hot_skip_popover [data-testid="stPopoverButton"] p {{ color: inherit; }}
+    .st-key-hot_skip_popover [data-testid="stPopoverButton"]:hover {{ background: #92352d; border-color: #6f251f; color: #fff0d4; }}
+    [class*="_hot_skip_confirm"] div.stButton > button {{ background: #ad4438; border-color: #7e2d26;
+      color: #fff0d4; box-shadow: 0 4px 0 #7e2d26; }}
+    [class*="_hot_skip_confirm"] div.stButton > button:hover {{ background: #92352d; border-color: #6f251f; color: #fff0d4; }}
     .st-key-confirm_leave_game div.stButton > button {{ background: #ad4438; border-color: #7e2d26;
       color: #fff0d4; box-shadow: 0 4px 0 #7e2d26; }}
     .st-key-confirm_leave_game div.stButton > button:hover {{ background: #92352d;
@@ -181,6 +190,15 @@ def apply_style() -> None:
     .role-pill {{ background: #f7dfad; color: #603112; }}
     .waiting-card {{ text-align: center; color: #603112; background: #fff0d4; border-radius: 28px;
       padding: .5rem 1rem; box-shadow: 0 5px 0 #957a4b33; }}
+    .rejection-stamp-wrap {{ display: flex; justify-content: center; padding: .8rem 1rem; }}
+    .rejection-stamp {{ display: inline-block; max-width: 100%; padding: .45rem 1rem;
+      border: 4px solid #d6533d; border-radius: 16px; background: #fff0d4; color: #a93524;
+      box-shadow: 0 3px 0 #bd9a7b55; transform: rotate(-3deg); text-align: center;
+      font-size: clamp(1.3rem, 5vw, 2rem); line-height: 1.15; font-weight: 900; overflow-wrap: anywhere; }}
+    .question-card.rejected-question {{ position: relative; }}
+    .rejected-question .rejection-stamp {{ position: absolute; left: 50%; top: 65%;
+      width: max-content; max-width: 90%; transform: translate(-50%, -50%) rotate(-3deg);
+      background: rgba(255, 240, 212, .88); }}
     .waiting-title {{ padding: 1rem .3rem .4rem; font-size: clamp(1.45rem, 5vw, 2rem);
       line-height: 1.2; font-weight: 900; overflow-wrap: anywhere; }}
     .waiting-detail {{ padding: .5rem .5rem .4rem; font-size: 1.1rem; }}
@@ -391,15 +409,24 @@ def render_brand() -> None:
         st.image(str(LOGO), width=260, alt="Thorajit")
 
 
-def question_card(question: str) -> None:
+def question_card(question: str, *, rejected: bool = False) -> None:
     """Display the current prompt consistently across the round."""
-    st.html(f'<div class="question-card" role="group" aria-label="Question">{html.escape(str(question))}</div>')
+    text = html.escape(str(question))
+    stamp = '<div class="rejection-stamp" role="status">Question rejected</div>' if rejected else ''
+    class_name = 'question-card rejected-question' if rejected else 'question-card'
+    st.html(f'<div class="{class_name}" role="group" aria-label="Question">{text}{stamp}</div>')
 
 
 def question_context(theme: str, level: str) -> None:
     """Display the confirmed round's theme and level without editing controls."""
     text = f"{theme} · {level.title()}"
     st.html(f'<div class="question-context"><div class="question-setup-text">{html.escape(text)}</div></div>')
+
+
+def rejection_stamp() -> None:
+    """Show a readable verdict in the game's rejection treatment."""
+    st.html('<div class="rejection-stamp-wrap"><div class="rejection-stamp" role="status">'
+            'Question rejected</div></div>')
 
 
 def waiting_card(title: str, detail: str) -> None:

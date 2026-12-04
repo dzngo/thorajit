@@ -544,6 +544,7 @@ class RoomSettings:
     max_score_customized: bool = False
     language: str = "en"
     llm_model: str = "gemini-2.5-flash"
+    game_style: str = "classic"
 
     def to_dict(self) -> Dict[str, object]:
         return {
@@ -551,6 +552,7 @@ class RoomSettings:
             "max_score_customized": self.max_score_customized,
             "language": self.language,
             "llm_model": self.llm_model,
+            "game_style": self.game_style,
         }
 
     @classmethod
@@ -560,6 +562,7 @@ class RoomSettings:
             max_score_customized=bool(data.get("max_score_customized", int(data.get("max_score", 100)) != 100)),
             language=str(data.get("language", "en")),
             llm_model=str(data.get("llm_model", "gemini-2.5-flash")),
+            game_style=str(data.get("game_style", "classic")),
         )
 
 

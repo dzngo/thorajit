@@ -46,7 +46,7 @@ class QuestionEvents:
             if 'question_text' not in columns:
                 db.execute('ALTER TABLE question_catalog ADD COLUMN question_text TEXT')
             view_columns = {row[1] for row in db.execute('PRAGMA table_info(question_counters)')}
-            if view_columns and 'question_text' not in view_columns:
+            if view_columns and ('question_text' not in view_columns or 'hot_seat_shown_count' not in view_columns):
                 db.execute('DROP VIEW question_counters')
         db.execute('CREATE INDEX IF NOT EXISTS question_events_question_action ON question_events (question_id, action)')
         view_statement = 'CREATE OR REPLACE VIEW' if self.environment == 'production' else 'CREATE VIEW IF NOT EXISTS'
@@ -60,7 +60,14 @@ class QuestionEvents:
                 COUNT(CASE WHEN e.action = 'unsaved' THEN 1 END) AS unsaved_count,
                 COUNT(CASE WHEN e.action = 'saved_confirmed' THEN 1 END) AS saved_confirmed_count,
                 COUNT(CASE WHEN e.action = 'saved_confirmed_edited' THEN 1 END) AS saved_confirmed_edited_count,
-                q.question_text
+                q.question_text,
+                COUNT(CASE WHEN e.action = 'hot_seat_shown' THEN 1 END) AS hot_seat_shown_count,
+                COUNT(CASE WHEN e.action = 'hot_seat_approved' THEN 1 END) AS hot_seat_approved_count,
+                COUNT(CASE WHEN e.action = 'hot_seat_rejected' THEN 1 END) AS hot_seat_rejected_count,
+                COUNT(CASE WHEN e.action = 'hot_seat_vote_take' THEN 1 END) AS hot_seat_take_count,
+                COUNT(CASE WHEN e.action = 'hot_seat_vote_pass' THEN 1 END) AS hot_seat_pass_count,
+                COUNT(CASE WHEN e.action = 'hot_seat_storyteller_skipped' THEN 1 END) AS hot_seat_storyteller_skipped_count,
+                COUNT(CASE WHEN e.action = 'hot_seat_played' THEN 1 END) AS hot_seat_played_count
             FROM question_catalog q LEFT JOIN question_events e ON e.question_id = q.question_id
             GROUP BY q.question_id, q.question_text''')
 
