@@ -10,6 +10,7 @@ from pathlib import Path
 
 
 BANK_PATH = Path(__file__).resolve().parent.parent / 'storage' / 'curated_question_bank' / 'questions.json'
+VI_TRANSLATIONS_PATH = BANK_PATH.with_name('translations.vi.json')
 
 
 def load_local_questions(path: Path = BANK_PATH) -> list[dict]:
@@ -26,7 +27,13 @@ def load_questions() -> list[dict]:
     """Read the production bank from Neon; development uses local JSON."""
     environment = os.getenv('WGY_ENV', 'development')
     if environment == 'development':
-        return load_local_questions()
+        questions = load_local_questions()
+        if VI_TRANSLATIONS_PATH.exists():
+            translations = json.loads(VI_TRANSLATIONS_PATH.read_text(encoding='utf-8'))
+            for question in questions:
+                if question['id'] in translations:
+                    question['display_template_vi'] = translations[question['id']]
+        return questions
     if environment != 'production':
         raise ValueError('WGY_ENV must be development or production')
     url = os.getenv('QUESTION_DB_NEO_URL') or os.getenv('QUESTION_STATS_DATABASE_URL')
@@ -43,8 +50,10 @@ def _load_neon_questions(url: str) -> list[dict]:
 
         with psycopg.connect(url, connect_timeout=10, row_factory=dict_row) as connection:
             rows = connection.execute(
-                'SELECT question_id AS id, question_text AS text, display_template, level, themes, approved_at '
-                'FROM question_bank ORDER BY question_id'
+                'SELECT q.question_id AS id, q.question_text AS text, q.display_template, '
+                'q.level, q.themes, q.approved_at, t.display_template AS display_template_vi '
+                "FROM question_bank q LEFT JOIN question_translations t ON t.question_id = q.question_id "
+                "AND t.language = 'vi' ORDER BY q.question_id"
             ).fetchall()
         if not rows:
             raise ValueError('The production question bank is empty')
@@ -64,6 +73,15 @@ def eligible_questions(questions: list[dict], theme: str, level: str, seen: list
     excluded = set(seen) | set(confirmed)
     return [q for q in questions if q['level'] == level and q['id'] not in excluded
             and (theme_key == 'random' or theme_key in q['themes'])]
+
+
+def has_vietnamese_template(question: dict) -> bool:
+    """Only sample translations that preserve the roles in the original."""
+    template = question.get('display_template_vi')
+    original = question.get('display_template') or question['text']
+    return isinstance(template, str) and bool(template.strip()) and all(
+        (token in template) == (token in original) for token in ('[STORYTELLER]', '[PLAYER]')
+    )
 
 
 def sample_question(questions: list[dict], theme: str, level: str, seen: list[str], confirmed: list[str]) -> dict | None:

@@ -25,7 +25,34 @@ GameFlow(rooms, GameService(rooms), Mock()).render()
 
 
 class StandardRoundUITests(unittest.TestCase):
-    def test_two_players_finish_equal_turns_and_reach_results(self):
+    def test_existing_reveal_at_target_can_finish_under_new_rule(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / 'rooms.json'
+            repo = RoomRepository(path)
+            rooms = RoomService(repo)
+            room = rooms.create_room('Alex', 'Pair', RoomSettings(max_score=30, max_score_customized=True),
+                                     is_private=False, emoji='😀')
+            guest = rooms.add_player(room, 'Bea', emoji='🐱')
+            game = GameService(rooms)
+            game.start_game(room)
+            state = copy.deepcopy(room.game_state)
+            state.update(storyteller_order=[room.host_id, guest.player_id], turn_index=0, phase='reveal',
+                         selected_level='deep', selected_theme='Random 🎲', question={'question': 'Question?'},
+                         answer_submissions={room.host_id: 'A', guest.player_id: 'B'},
+                         scores={room.host_id: 20, guest.player_id: 30},
+                         round_summary={'correct': True, 'listener_id': guest.player_id, 'points': 3, 'winners': []})
+            game.set_state(room, state)
+            app = AppTest.from_string(APP, default_timeout=15)
+            app.session_state.path = str(path)
+            app.session_state.active_room_code = room.room_code
+            app.session_state.player_profile = {'player_id': room.host_id, 'name': room.host_name}
+            app.run()
+            self.assertFalse(app.exception)
+            self.assertEqual(repo.get_by_code(room.room_code).game_state['round_summary']['winners'], [guest.player_id])
+            app.button(key=f'{room.room_code}_view_results').click().run()
+            self.assertEqual(repo.get_by_code(room.room_code).game_state['phase'], 'results')
+
+    def test_two_players_reach_results_as_soon_as_target_is_reached(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / 'rooms.json'
             repo = RoomRepository(path)
@@ -49,36 +76,23 @@ class StandardRoundUITests(unittest.TestCase):
                 app.session_state.player_profile = {'player_id': player.player_id, 'name': player.name}
                 sessions[player.player_id] = app
 
-            for turn, storyteller in enumerate(ids):
-                if turn:
-                    chooser = sessions[storyteller].run()
-                    chooser.button(key=f'{room.room_code}_vibe_confirm').click().run()
-                    chooser.button(key=f'{room.room_code}_question_confirm').click().run()
-                for index, player_id in enumerate(ids):
-                    app = sessions[player_id].run()
-                    app.text_area[0].input(f'Answer {turn} {index}').run()
-                    next(button for button in app.button if button.label == 'Submit answer').click().run()
-                    self.assertFalse(app.exception)
-                judge = sessions[storyteller].run()
-                judge.button(key=f'{room.room_code}_judgment_correct').click().run()
-                self.assertFalse(judge.exception)
-                self.assertEqual(repo.get_by_code(room.room_code).game_state['phase'], 'reveal')
-                if not turn:
-                    self.assertFalse(repo.get_by_code(room.room_code).game_state['round_summary']['winners'])
-                    judge.button(key=f'{room.room_code}_next_turn_action').click().run()
-                    self.assertEqual(repo.get_by_code(room.room_code).game_state['phase'], 'theme_selection')
-                    late = sessions[next(pid for pid in ids if pid != storyteller)].run()
-                    self.assertIn('The reveal', [header.value for header in late.header])
-                    late.button(
-                        key=f'{room.room_code}_next_turn_action').click().run()
-                else:
-                    judge.button(key=f'{room.room_code}_view_results').click().run()
-                    self.assertEqual(repo.get_by_code(room.room_code).game_state['phase'], 'results')
-                    sessions[next(pid for pid in ids if pid != storyteller)].run().button(
-                        key=f'{room.room_code}_view_results').click().run()
+            storyteller = ids[0]
+            for index, player_id in enumerate(ids):
+                app = sessions[player_id].run()
+                app.text_area[0].input(f'Answer {index}').run()
+                next(button for button in app.button if button.label == 'Submit answer').click().run()
+                self.assertFalse(app.exception)
+            judge = sessions[storyteller].run()
+            judge.button(key=f'{room.room_code}_judgment_correct').click().run()
+            self.assertFalse(judge.exception)
+            self.assertEqual(repo.get_by_code(room.room_code).game_state['phase'], 'reveal')
+            self.assertEqual(repo.get_by_code(room.room_code).game_state['round_summary']['winners'], [ids[1]])
+            judge.button(key=f'{room.room_code}_view_results').click().run()
+            self.assertEqual(repo.get_by_code(room.room_code).game_state['phase'], 'results')
+            sessions[ids[1]].run().button(key=f'{room.room_code}_view_results').click().run()
             final = repo.get_by_code(room.room_code).game_state
             self.assertEqual(final['phase'], 'results')
-            self.assertEqual(set(final['winners']), set(ids))
+            self.assertEqual(final['winners'], [ids[1]])
             for app in sessions.values():
                 app.run()
                 self.assertIn('Final scoreboard', [header.value for header in app.header])

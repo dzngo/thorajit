@@ -21,7 +21,6 @@ from ui.components.host_roster import host_roster
 
 class HostFlow:
     STATE_KEY = "host_flow"
-    REFRESH_INTERVAL_SECONDS = 3
 
     def __init__(
         self,
@@ -77,6 +76,21 @@ class HostFlow:
 
     def _render_room_name(self) -> None:
         state = self.state
+        profile = st.session_state.get("player_profile") or {}
+        room_code = profile.get("room_code")
+        room = self.room_service.get_room_by_code(room_code) if room_code else None
+        if (room and profile.get("player_id") == room.host_id
+                and any(player.player_id == room.host_id for player in room.players)):
+            label = "Return to game" if room.started else "Return to lobby"
+            if st.button(label, key="host_return_to_room", width="stretch"):
+                if room.started:
+                    st.session_state["active_room_code"] = room.room_code
+                    st.session_state["route"] = "game"
+                else:
+                    state["step"] = "lobby"
+                    state["room_code"] = room.room_code
+                    state["host_name"] = room.host_name
+                common.rerun()
         if st.button("← Back", key="room_name_back"):
             self.reset()
             st.session_state["route"] = "entry"
@@ -143,6 +157,8 @@ class HostFlow:
                     return
                 state["room_code"] = room.room_code
                 state["step"] = "lobby"
+                st.session_state["player_profile"] = {"player_id": room.host_id, "room_code": room.room_code,
+                                                       "name": room.host_name}
             common.rerun()
 
     def _render_existing_room_decision(self) -> None:
@@ -174,11 +190,11 @@ class HostFlow:
         room = self._load_room(state["room_code"])
         if not room:
             st.warning("Room could not be found. Let's start again.")
+            common.clear_reconnect(self.room_service.repository)
+            st.session_state.pop("player_profile", None)
             self.reset()
             common.rerun()
             return
-
-        self._watch_room_updates(room.room_code, room.updated_at.isoformat())
 
         st.session_state["player_profile"] = {
             "player_id": room.host_id,
@@ -204,6 +220,21 @@ class HostFlow:
                 else:
                     common.rerun()
             return
+        # Give the two-player and standard defaults distinct widget identities.
+        # An in-flight browser value from the previous mode must not be treated
+        # as a user edit of the newly selected default.
+        score_mode = "two" if len(room.players) == 2 else "standard"
+        default_score = 10 if len(room.players) == 2 else 100
+        if not room.settings.max_score_customized and room.settings.max_score != default_score:
+            try:
+                self.room_service.update_max_score(room, default_score, customized=False)
+            except (RoomAlreadyStartedError, RoomNotFoundError):
+                common.rerun()
+                return
+        saved_score = int(room.settings.max_score)
+        # A new saved value gets a fresh widget initialized from that value.
+        # Unrelated reruns keep the same key and preserve any in-progress edit.
+        score_key = f"host_lobby_max_score_{room.room_code}_{score_mode}_{saved_score}"
         st.header("Your room")
         common.show_room_summary(room, show_private_name=True)
         st.markdown("### Players")
@@ -217,38 +248,30 @@ class HostFlow:
                     pass
                 common.rerun()
 
-        score_key = f"host_lobby_max_score_{room.room_code}"
-        observed_score_key = f"host_lobby_observed_score_{room.room_code}"
-        default_score = 10 if len(room.players) == 2 else 100
-        if not room.settings.max_score_customized and room.settings.max_score != default_score:
-            try:
-                self.room_service.update_max_score(room, default_score, customized=False)
-            except (RoomAlreadyStartedError, RoomNotFoundError):
-                common.rerun()
-                return
-        saved_score = int(room.settings.max_score)
-        # Widgets persist in a session independently of rooms. Refresh the value
-        # before creating the widget when the saved setting has changed, while
-        # preserving an edit made against the last observed setting.
-        if (score_key not in st.session_state or
-                st.session_state.get(observed_score_key) != saved_score):
-            st.session_state[score_key] = saved_score
-        st.session_state[observed_score_key] = saved_score
         st.markdown("### Game settings")
         with st.container(border=True, key="card_host_settings"):
-            score = st.number_input(
+            def save_target_score() -> None:
+                score = int(st.session_state[score_key])
+                observed = saved_score
+                if score == observed:
+                    return
+                latest = self.room_service.get_room_by_code(room.room_code)
+                latest_mode = "two" if latest and len(latest.players) == 2 else "standard"
+                if not latest or latest_mode != score_mode or latest.settings.max_score != observed:
+                    return
+                try:
+                    self.room_service.update_max_score(
+                        room, score, expected_max_score=observed, expected_two_player=(score_mode == "two"))
+                except (RoomAlreadyStartedError, RoomNotFoundError, RoomSettingsConflictError):
+                    pass
+
+            st.number_input(
                 "Target score",
                 min_value=1,
+                value=saved_score,
                 key=score_key,
+                on_change=save_target_score,
             )
-
-            if int(score) != room.settings.max_score:
-                try:
-                    self.room_service.update_max_score(room, int(score))
-                except (RoomAlreadyStartedError, RoomNotFoundError):
-                    pass
-                common.rerun()
-                return
 
         settings_pending = self._render_lobby_settings(room)
 
@@ -326,12 +349,6 @@ class HostFlow:
                 st.button("Discard changes", key=f"{room.room_code}_settings_discard", on_click=discard_changes,
                           width="stretch")
         return dirty or baseline != saved
-    @st.fragment(run_every=REFRESH_INTERVAL_SECONDS)
-    def _watch_room_updates(self, room_code: str, known_updated_at: str) -> None:
-        """Rerun the page only when another player changes the room."""
-        if common.room_has_changed(self.room_service, room_code, known_updated_at):
-            st.rerun()
-
     def _build_room_settings(self, state: Dict[str, object]) -> RoomSettings:
         existing_room = self._get_existing_room() if state["editing_existing"] else None
         max_score = existing_room.settings.max_score if existing_room else 100

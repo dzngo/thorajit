@@ -4,7 +4,7 @@ from __future__ import annotations
 
 
 def judge_answer(state: dict, storyteller_id: str, listener_id: str, correct: bool) -> None:
-    """Record one judgment exactly once, then check the target after both turns."""
+    """Record one judgment exactly once, then check the target."""
     if state.get("round_summary"):
         return
     submissions = state.get("answer_submissions") or {}
@@ -33,9 +33,8 @@ def judge_answer(state: dict, storyteller_id: str, listener_id: str, correct: bo
     }
     completed = state.setdefault("completed_rounds", [])
     completed.append(record)
-    turns = {pid: sum(item.get("listener_id") == pid for item in completed) for pid in scores}
     winners = []
-    if turns and len(set(turns.values())) == 1 and max(scores.values()) >= state["max_score"]:
+    if scores and max(scores.values()) >= state["max_score"]:
         high = max(scores.values())
         winners = [pid for pid, score in scores.items() if score == high]
     state["round_summary"] = {"correct": correct, "listener_id": listener_id, "points": points, "winners": winners}
