@@ -36,7 +36,7 @@ The approved visual and interaction decisions, including loading states and the 
 
 ### 1.4 Scoring Details
 
-In two-player mode, both players submit answers privately. The Storyteller judges the Listener's answer; a correct Shallow answer earns the Listener 1 point and a correct Deep answer earns 3. Matching answers are allowed. The target is checked after both players have had an equal number of Listener turns. The highest score wins, or equal scores tie. Incomplete rounds award no points.
+In two-player mode, both players submit answers privately. The Storyteller judges the Listener's answer; a correct Shallow answer earns the Listener 1 point and a correct Deep answer earns 3. Matching answers are allowed. The game ends when a player reaches or exceeds the target score. The highest score wins, or equal scores tie. Incomplete rounds award no points.
 
 Standard mode depth multiplier:
 - **Shallow = x1**
@@ -60,7 +60,7 @@ Decoy bonus (stacks with base scoring):
   - `+N × Mult`
 
 ### 1.5 End Conditions
-- Standard mode: any player reaches/exceeds the target score. Two-player mode: the target is reached and both players have had equal Listener turns.
+- Any player reaches or exceeds the target score in either mode.
 - Host clicks **End game** (current top score wins).
 
 ---

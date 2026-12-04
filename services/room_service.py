@@ -213,13 +213,18 @@ class RoomService:
         room.__dict__.update(latest.__dict__)
         return player
 
-    def update_max_score(self, room: Room, max_score: int, *, customized: bool = True) -> Room:
+    def update_max_score(self, room: Room, max_score: int, *, customized: bool = True,
+                         expected_max_score: Optional[int] = None,
+                         expected_two_player: Optional[bool] = None) -> Room:
         if max_score < 1:
             raise InvalidRoomSettingsError("Max score must be a positive number.")
 
         def update_score(latest: Room) -> None:
             if latest.started:
                 raise RoomAlreadyStartedError("The game has already started.")
+            if ((expected_max_score is not None and latest.settings.max_score != expected_max_score)
+                    or (expected_two_player is not None and (len(latest.players) == 2) != expected_two_player)):
+                raise RoomSettingsConflictError("Room settings changed while you were editing.")
             latest.settings.max_score = max_score
             latest.settings.max_score_customized = customized
             latest.update_timestamp()

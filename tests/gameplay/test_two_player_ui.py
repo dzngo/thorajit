@@ -114,7 +114,7 @@ class TwoPlayerUITests(unittest.TestCase):
         app.button(key='TEST_judgment_correct').click().run()
         self.assertEqual(app.session_state['game']['scores'], {'a': 0, 'b': 3})
         self.assertEqual(app.session_state['game']['phase'], 'reveal')
-        self.assertEqual(app.session_state['game']['round_summary']['winners'], [])
+        self.assertEqual(app.session_state['game']['round_summary']['winners'], ['b'])
         self.assertFalse(app.exception)
 
 

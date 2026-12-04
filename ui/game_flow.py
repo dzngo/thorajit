@@ -22,6 +22,7 @@ from services.room_service import RoomService
 from services.question_bank import (
     choose_listener,
     eligible_questions,
+    has_vietnamese_template,
     load_questions,
     order_themes_by_distribution,
     prepare_saved_question,
@@ -477,11 +478,14 @@ class GameFlow:
             storyteller = self._current_storyteller_id(state)
             seen = (state.get("question_seen_by_player") or {}).get(storyteller, [])
             confirmed = state.get("confirmed_question_ids") or []
-            if eligible_questions(load_questions(), current_theme, current_level, [], confirmed) and st.button(
+            pool = load_questions()
+            if room.settings.language.lower() in ("vn", "vi"):
+                pool = [question for question in pool if has_vietnamese_template(question)]
+            if eligible_questions(pool, current_theme, current_level, [], confirmed) and st.button(
                 "Restart my question pool"
             ):
                 matching = {
-                    q["id"] for q in eligible_questions(load_questions(), current_theme, current_level, [], confirmed)
+                    q["id"] for q in eligible_questions(pool, current_theme, current_level, [], confirmed)
                 }
                 state.setdefault("question_seen_by_player", {})[storyteller] = [
                     qid for qid in seen if qid not in matching
@@ -526,7 +530,9 @@ class GameFlow:
             if not final_question:
                 st.error("Please enter a question.")
                 return
-            if room.settings.language.lower() == "en" or (
+            if final_question == question_data.get("question") and question_data.get("question_en"):
+                final_question_en = question_data["question_en"]
+            elif room.settings.language.lower() == "en" or (
                 question_data.get("translation_fallback") and final_question == question_data.get("question")
             ):
                 final_question_en = final_question
@@ -828,6 +834,12 @@ class GameFlow:
         if not summary:
             st.warning("This round has not been judged.")
             return
+        scores = state.get("scores") or {}
+        if not held and not summary.get("winners") and scores and max(scores.values()) >= state.get("max_score", float("inf")):
+            highest = max(scores.values())
+            summary["winners"] = [player_id for player_id, score in scores.items() if score == highest]
+            self._save_state(room, state, refresh_on_conflict=True)
+            return
         lookup = self._player_lookup(room)
         listener = lookup.get(summary.get("listener_id"))
         storyteller = lookup.get(storyteller_id)
@@ -851,7 +863,7 @@ class GameFlow:
             common.show_player_scores(room.players, points_by_player, prefix="+")
             st.caption(f"{self._current_level_value(state).title()} level")
         if summary.get("winners"):
-            st.success("Game complete! Both players have had the same number of Listener turns.")
+            st.success("Game complete! The target score has been reached.")
         self._render_reveal_ready(room, state, current_player_id, bool(summary.get("winners")))
 
     def _render_guess_phase(
@@ -1772,6 +1784,8 @@ class GameFlow:
             current["skipped"] = True
         seen = state.setdefault("question_seen_by_player", {}).setdefault(player_id, [])
         bank = load_questions()
+        if room.settings.language.lower() in ("vn", "vi"):
+            bank = [question for question in bank if has_vietnamese_template(question)]
         theme = self._current_theme(state)
         level = self._current_level_value(state)
         confirmed = state.get("confirmed_question_ids") or []
@@ -1828,7 +1842,13 @@ class GameFlow:
                 names.append(listener.name)
             display = question_en
             translation_fallback = False
-            if room.settings.language.lower() != "en":
+            if room.settings.language.lower() in ("vn", "vi"):
+                display = candidate["display_template_vi"]
+                if storyteller:
+                    display = display.replace("[STORYTELLER]", storyteller.name)
+                if listener:
+                    display = display.replace("[PLAYER]", listener.name)
+            elif room.settings.language.lower() != "en":
                 for _ in range(2):
                     try:
                         translated = self.llm_service.translate_text_with_trace(

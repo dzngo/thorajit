@@ -14,20 +14,21 @@ class TwoPlayerTests(unittest.TestCase):
                 'selected_level': 'deep', 'answer_submissions': {'a': 'same', 'b': 'same'},
                 'completed_rounds': [], 'round_summary': None}
 
-    def test_judgment_points_equal_turns_and_tie(self):
+    def test_target_ends_game_without_equal_turns_and_judgment_is_idempotent(self):
         state = self.new_state()
         judge_answer(state, 'a', 'b', True)
         self.assertEqual(state['scores'], {'a': 0, 'b': 3})
-        self.assertEqual(state['round_summary']['winners'], [])
+        self.assertEqual(state['round_summary']['winners'], ['b'])
         judge_answer(state, 'a', 'b', True)
         self.assertEqual(state['scores']['b'], 3)
         self.assertEqual(len(state['completed_rounds']), 1)
-        state['round'] = 2
-        state['round_summary'] = None
-        judge_answer(state, 'b', 'a', True)
-        self.assertEqual(set(state['round_summary']['winners']), {'a', 'b'})
-        self.assertEqual(player_statistics(state, 'a')['deep'], 1)
         self.assertEqual(player_statistics(state, 'b')['accuracy'], 1.0)
+
+    def test_equal_high_scores_remain_a_tie(self):
+        state = self.new_state()
+        state['scores']['a'] = 3
+        judge_answer(state, 'a', 'b', True)
+        self.assertEqual(set(state['round_summary']['winners']), {'a', 'b'})
 
     def test_shallow_wrong_and_requires_both_answers(self):
         state = self.new_state(target=1)
@@ -39,13 +40,18 @@ class TwoPlayerTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             judge_answer(state, 'a', 'b', True)
 
-    def test_second_player_can_overtake_first_player_after_target(self):
+    def test_exceeding_target_ends_game(self):
         state = self.new_state(target=2)
         judge_answer(state, 'a', 'b', True)
-        state.update(round=2, round_summary=None, selected_level='shallow')
-        judge_answer(state, 'b', 'a', True)
         self.assertEqual(state['round_summary']['winners'], ['b'])
-        self.assertEqual(state['scores'], {'a': 1, 'b': 3})
+        self.assertEqual(state['scores'], {'a': 0, 'b': 3})
+
+    def test_custom_target_of_thirty_ends_on_reaching_it(self):
+        state = self.new_state(target=30)
+        state['scores'] = {'a': 20, 'b': 27}
+        judge_answer(state, 'a', 'b', True)
+        self.assertEqual(state['scores']['b'], 30)
+        self.assertEqual(state['round_summary']['winners'], ['b'])
 
     def test_start_sets_mode_and_default_respects_custom_score(self):
         for players, custom, target, expected in [(2, False, 100, 10), (3, False, 10, 100), (2, True, 25, 25)]:

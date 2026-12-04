@@ -74,12 +74,14 @@ export default function({data, parentElement, setStateValue, setTriggerValue}) {
     const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
     const ws = new WebSocket(`${protocol}//${window.location.host}${prefix}/api/realtime`);
     instance.socket = ws;
-    ws.onopen = () => ws.send(instance.token);
+    const socketToken = instance.token;
+    ws.onopen = () => ws.send(socketToken);
     ws.onmessage = event => {
+      if (instance.socket !== ws || instance.token !== socketToken) return;
       if (event.data === 'sync') setTriggerValue('changed', Date.now());
       if (event.data === 'invalid') {
         instance.token = null;
-        setTriggerValue('invalid', true);
+        setTriggerValue('invalid', socketToken);
       }
     };
     ws.onclose = () => {
@@ -90,7 +92,7 @@ export default function({data, parentElement, setStateValue, setTriggerValue}) {
   if (instance.token !== token) {
     instance.token = token;
     clearTimeout(instance.timer);
-    if (instance.socket) { instance.socket.onclose = null; instance.socket.close(); }
+    if (instance.socket) { instance.socket.onclose = null; instance.socket.onmessage = null; instance.socket.close(); }
     if (token) connect();
   }
   return () => {

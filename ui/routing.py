@@ -40,7 +40,7 @@ class Router:
         - Both players answer independently; matching answers are allowed.
         - The Storyteller judges whether the Listener's answer is correct.
         - Correct answers earn the Listener 1 point for Shallow or 3 points for Deep.
-        - Players alternate roles. The target is checked after equal Listener turns; equal top scores tie.
+        - Players alternate roles. The game ends when a player reaches the target score; equal top scores tie.
 
         ---
 
@@ -99,14 +99,20 @@ class Router:
         identity = (profile.get("room_code"), profile.get("player_id"))
         if all(identity) and st.session_state.get("reconnect_identity") != identity:
             try:
-                st.session_state["reconnect_token"] = reconnect.issue(*identity)
+                old_identity = st.session_state.get("reconnect_identity")
+                old_token = st.session_state.get("reconnect_token")
+                token = reconnect.issue(*identity)
+                if old_identity and old_token:
+                    reconnect.revoke(*old_identity, old_token)
+                st.session_state["reconnect_token"] = token
                 st.session_state["reconnect_identity"] = identity
                 st.session_state["reconnect_clear"] = False
             except (KeyError, ValueError):
                 common.clear_reconnect(self.room_service.repository)
         result = render_realtime(st.session_state.get("reconnect_token"),
                                  st.session_state.get("reconnect_clear", False))
-        if getattr(result, "invalid", False) and st.session_state.get("reconnect_token"):
+        invalid_token = getattr(result, "invalid", None)
+        if invalid_token and invalid_token == st.session_state.get("reconnect_token"):
             common.clear_reconnect(self.room_service.repository)
             st.session_state.pop("player_profile", None)
             st.session_state.pop("active_room_code", None)
@@ -156,11 +162,18 @@ class Router:
             room_code = profile.get("room_code")
             player_id = profile.get("player_id")
             room = self.room_service.get_room_by_code(room_code) if room_code and player_id else None
+            in_game = bool(room and (room.started or player_id in (room.game_state or {}).get("pending_reveals", {})))
             if (room and any(player.player_id == player_id for player in room.players)
-                    and (room.started or player_id in (room.game_state or {}).get("pending_reveals", {}))):
-                if st.button("Return to game", key="entry_return_game", width="stretch"):
-                    st.session_state["active_room_code"] = room.room_code
-                    st.session_state["route"] = "game"
+                    and (in_game or player_id == room.host_id)):
+                label = "Return to game" if in_game else "Return to lobby"
+                if st.button(label, key="entry_return_game", width="stretch"):
+                    if in_game:
+                        st.session_state["active_room_code"] = room.room_code
+                        st.session_state["route"] = "game"
+                    else:
+                        st.session_state["host_flow"] = {"step": "lobby", "room_code": room.room_code,
+                                                         "host_name": room.host_name}
+                        st.session_state["route"] = "host"
                     common.rerun()
             if st.button("Create room", key="entry_create", type="primary", width="stretch"):
                 st.session_state["route"] = "host"

@@ -263,7 +263,7 @@ class GameService:
                     state["phase"] = "results"
                     state["winners"] = winners
                     if state.get("game_mode") == "two_player":
-                        state["end_reason"] = f"Target score of {state['max_score']} reached after equal Listener turns."
+                        state["end_reason"] = f"Target score of {state['max_score']} reached."
                     else:
                         state["end_reason"] = (
                             "Game ended because at least one player reached the target score "
