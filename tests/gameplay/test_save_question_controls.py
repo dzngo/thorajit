@@ -20,6 +20,12 @@ flow._render_save_question(SimpleNamespace(room_code='TEST'), st.session_state.g
 
 
 class SaveQuestionControlsTests(unittest.TestCase):
+    def test_hot_seat_question_has_no_save_action(self):
+        app = AppTest.from_string(APP.replace("'round': 1,", "'game_style': 'hot_seat', 'round': 1,")).run()
+        self.assertEqual(len(app.get('popover')), 0)
+        self.assertFalse(any('Save this question' in button.label for button in app.button))
+        self.assertTrue(any('Question?' in item.value for item in app.get('html')))
+
     def test_bookmark_saves_and_removes_question(self):
         app = AppTest.from_string(APP).run()
         self.assertEqual(app.button(key='save_TEST_b').label, 'Save this question for my next turn')

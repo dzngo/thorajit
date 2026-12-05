@@ -50,31 +50,30 @@ class GuessingTests(unittest.TestCase):
         st.warning.assert_called_once()
         st.radio.assert_not_called()
 
-    @patch('ui.game_flow.visual.waiting_card')
+    @patch('ui.game_flow.visual.participation_progress')
     @patch('ui.game_flow.st')
-    def test_listener_choosing_sees_progress_as_text(self, st, waiting):
+    def test_listener_choosing_sees_progress(self, st, progress):
         st.button.return_value = False
         self.flow._render_guess_phase(self.room, self.state, 'story', 'one', True)
-        st.info.assert_called_once_with('Waiting for 2 listeners to choose…')
-        waiting.assert_not_called()
+        progress.assert_called_once_with('Waiting for 2 listeners to choose…', 0, 2)
 
-    @patch('ui.game_flow.visual.waiting_card')
+    @patch('ui.game_flow.visual.participation_progress')
     @patch('ui.game_flow.visual.answer_card')
     @patch('ui.game_flow.visual.question_card')
     @patch('ui.game_flow.st')
-    def test_submitted_listener_sees_only_their_guess_while_waiting(self, st, question, answer, waiting):
+    def test_submitted_listener_sees_only_their_guess_while_waiting(self, st, question, answer, progress):
         self.state['listener_guesses'] = {'one': {'label': 'C'}}
         self.flow._render_guess_phase(self.room, self.state, 'story', 'one', False)
         st.header.assert_called_once_with('Guess submitted')
         answer.assert_called_once_with('Your guess', 'Two answer')
-        waiting.assert_called_once_with('Waiting for 1 listener to choose…', '')
+        progress.assert_called_once_with('Waiting for 1 listener to choose…', 1, 2)
         st.radio.assert_not_called()
 
-    @patch('ui.game_flow.visual.waiting_card')
+    @patch('ui.game_flow.visual.participation_progress')
     @patch('ui.game_flow.visual.answer_card')
     @patch('ui.game_flow.visual.question_card')
     @patch('ui.game_flow.st')
-    def test_storyteller_sees_all_answers_while_listeners_guess(self, st, question, answer, waiting):
+    def test_storyteller_sees_all_answers_while_listeners_guess(self, st, question, answer, progress):
         self.state['listener_guesses'] = {'one': {'label': 'C'}}
         self.flow._render_guess_phase(self.room, self.state, 'story', 'story', False)
         st.header.assert_called_once_with('Listeners are guessing')
@@ -83,7 +82,7 @@ class GuessingTests(unittest.TestCase):
             self.assertIn(text, markup)
         self.assertNotIn('owner_id', markup)
         answer.assert_not_called()
-        waiting.assert_called_once_with('Waiting for 1 listener to choose…', '')
+        progress.assert_called_once_with('Waiting for 1 listener to choose…', 1, 2)
         st.radio.assert_not_called()
 
     @patch('ui.game_flow.st')

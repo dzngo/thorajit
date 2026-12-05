@@ -96,21 +96,22 @@ class HostFlow:
             st.session_state["route"] = "entry"
             common.rerun()
         st.header("Create your room")
-        st.write("Set up a room for your game and invite your friends to join.")
-        host_name = st.text_input("Your name", value=state["host_name"], placeholder="What should we call you?")
-        host_error = st.empty()
-        st.markdown("**Your emoji**")
-        emoji = pick_emoji(key="host_emoji_picker", selected=str(state.get("emoji") or ""))
-        emoji_error = st.empty()
-        name = st.text_input("Room name", value=state["room_name"], placeholder="Give your room a name")
-        room_error = st.empty()
-        language_codes = list(SUPPORTED_LANGUAGES)
-        current_language = state.get("language", "en")
-        language = st.selectbox(
-            "Game language", options=language_codes,
-            index=language_codes.index(current_language) if current_language in language_codes else 0,
-            format_func=lambda code: f"{LANGUAGE_FLAGS.get(code, '')} {SUPPORTED_LANGUAGES[code]}".strip(),
-        )
+        with st.container(border=True, key="card_create_room_details"):
+            st.write("Set up a room for your game and invite your friends to join.")
+            host_name = st.text_input("Your name", value=state["host_name"], placeholder="What should we call you?")
+            host_error = st.empty()
+            st.markdown("**Your emoji**")
+            emoji = pick_emoji(key="host_emoji_picker", selected=str(state.get("emoji") or ""))
+            emoji_error = st.empty()
+            name = st.text_input("Room name", value=state["room_name"], placeholder="Give your room a name")
+            room_error = st.empty()
+            language_codes = list(SUPPORTED_LANGUAGES)
+            current_language = state.get("language", "en")
+            language = st.selectbox(
+                "Game language", options=language_codes,
+                index=language_codes.index(current_language) if current_language in language_codes else 0,
+                format_func=lambda code: f"{LANGUAGE_FLAGS.get(code, '')} {SUPPORTED_LANGUAGES[code]}".strip(),
+            )
         with st.container(border=True, key="card_private_room"):
             is_private = st.toggle("Private room", value=bool(state.get("is_private", False)))
             help_text = (
@@ -209,16 +210,17 @@ class HostFlow:
         host = next((player for player in room.players if player.player_id == room.host_id), None)
         if host and not host.emoji:
             st.header("Choose your emoji")
-            st.write("Pick an emoji to represent you in this room.")
-            emoji = pick_emoji(key=f"host_resume_emoji_{room.room_code}",
-                               taken=[p.emoji for p in room.players if p.emoji])
-            if st.button("Save emoji", type="primary", disabled=not emoji):
-                try:
-                    self.room_service.set_player_emoji(room, host.player_id, emoji)
-                except (EmojiTakenError, RoomNotFoundError, ValueError) as exc:
-                    st.error(str(exc))
-                else:
-                    common.rerun()
+            with st.container(border=True, key="card_host_resume_emoji"):
+                st.write("Pick an emoji to represent you in this room.")
+                emoji = pick_emoji(key=f"host_resume_emoji_{room.room_code}",
+                                   taken=[p.emoji for p in room.players if p.emoji])
+                if st.button("Save emoji", type="primary", disabled=not emoji):
+                    try:
+                        self.room_service.set_player_emoji(room, host.player_id, emoji)
+                    except (EmojiTakenError, RoomNotFoundError, ValueError) as exc:
+                        st.error(str(exc))
+                    else:
+                        common.rerun()
             return
         # Give the two-player and standard defaults distinct widget identities.
         # An in-flight browser value from the previous mode must not be treated
@@ -249,6 +251,27 @@ class HostFlow:
                 common.rerun()
 
         st.markdown("### Game settings")
+        previous_style_key = f"{room.room_code}_last_game_style"
+        if st.session_state.get(previous_style_key) == "hot_seat" and room.settings.game_style == "classic" and len(room.players) < 4:
+            st.info("Hot Seat requires at least 4 players. The game style is now Classic.")
+        st.session_state[previous_style_key] = room.settings.game_style
+        with st.container(border=True, key="card_game_style"):
+            st.write("Game style")
+            classic_col, hot_col = st.columns(2)
+            if classic_col.button("Classic", key=f"{room.room_code}_style_classic", width="stretch",
+                                  type="primary" if room.settings.game_style == "classic" else "secondary"):
+                self.room_service.set_game_style(room, "classic")
+                common.rerun()
+            if hot_col.button("Hot Seat", key=f"{room.room_code}_style_hot_seat", width="stretch",
+                              disabled=len(room.players) < 4,
+                              type="primary" if room.settings.game_style == "hot_seat" else "secondary"):
+                try:
+                    self.room_service.set_game_style(room, "hot_seat")
+                except (ValueError, RoomSettingsConflictError, RoomNotFoundError) as exc:
+                    st.error(str(exc))
+                else:
+                    common.rerun()
+            st.caption("Hot Seat: Listeners vote on the Storyteller’s question. Requires at least 4 players.")
         with st.container(border=True, key="card_host_settings"):
             def save_target_score() -> None:
                 score = int(st.session_state[score_key])

@@ -62,11 +62,12 @@ class JoinFlow:
         st.header("Find your game")
         if state.get("notice"):
             st.warning(state["notice"])
-        st.write("Choose a public room to join, or resume a game already in progress.")
-        if st.button("Join private room", key="join_private_room", width="stretch"):
-            state.pop("notice", None)
-            state["step"] = "private_room"
-            common.rerun()
+        with st.container(border=True, key="card_find_room_intro"):
+            st.write("Choose a public room to join, or resume a game already in progress.")
+            if st.button("Join private room", key="join_private_room", width="stretch"):
+                state.pop("notice", None)
+                state["step"] = "private_room"
+                common.rerun()
         rooms = sorted(
             (room for room in self.room_service.list_rooms() if not room.is_private),
             key=lambda room: (not room.started, room.updated_at),
@@ -79,11 +80,12 @@ class JoinFlow:
             return
 
         room_options = {room.room_code: room for room in rooms}
-        selected_room_code = st.selectbox(
-            "Available rooms",
-            options=list(room_options.keys()),
-            format_func=lambda code: self._format_room_option(room_options[code]),
-        )
+        with st.container(border=True, key="card_available_rooms"):
+            selected_room_code = st.selectbox(
+                "Available rooms",
+                options=list(room_options.keys()),
+                format_func=lambda code: self._format_room_option(room_options[code]),
+            )
         selected_room = room_options[selected_room_code]
         common.show_room_summary(selected_room)
 
@@ -107,8 +109,9 @@ class JoinFlow:
             state["step"] = "room_list"
             common.rerun()
         st.header("Join private room")
-        st.write("Enter the room code shared by your host.")
-        code = st.text_input("Room code", key="private_room_code", placeholder="Enter room code")
+        with st.container(border=True, key="card_private_room_entry"):
+            st.write("Enter the room code shared by your host.")
+            code = st.text_input("Room code", key="private_room_code", placeholder="Enter room code")
         if st.button("Continue", key="private_room_continue", type="primary", width="stretch"):
             if not code.strip():
                 st.error("Enter the room code.")
@@ -144,16 +147,17 @@ class JoinFlow:
 
         back_slot = st.container()
         st.header("What should we call you?")
-        st.write("Your name will be shown to the other players in the room.")
-        name_key = f"join_name_{room.room_code}"
-        if name_key not in st.session_state:
-            st.session_state[name_key] = state["player_name"]
-        player_name = st.text_input("Player name", key=name_key, placeholder="Enter your name")
-        name_error = st.empty()
-        st.markdown("**Your emoji**")
-        taken = [p.emoji for p in room.players if p.emoji]
-        emoji = pick_emoji(key=f"join_emoji_{room.room_code}", selected=str(state.get("emoji") or ""), taken=taken)
-        emoji_error = st.empty()
+        with st.container(border=True, key="card_join_profile"):
+            st.write("Your name will be shown to the other players in the room.")
+            name_key = f"join_name_{room.room_code}"
+            if name_key not in st.session_state:
+                st.session_state[name_key] = state["player_name"]
+            player_name = st.text_input("Player name", key=name_key, placeholder="Enter your name")
+            name_error = st.empty()
+            st.markdown("**Your emoji**")
+            taken = [p.emoji for p in room.players if p.emoji]
+            emoji = pick_emoji(key=f"join_emoji_{room.room_code}", selected=str(state.get("emoji") or ""), taken=taken)
+            emoji_error = st.empty()
         if back_slot.button("← Back", key="player_name_back"):
             state["player_name"] = player_name
             state["emoji"] = emoji
@@ -239,28 +243,29 @@ class JoinFlow:
             return
 
         st.header("Welcome back")
-        if state.get("notice"):
-            st.warning(state["notice"])
-        else:
-            st.write("Choose your player to continue.")
-        players = {player.player_id: player for player in room.players}
-        options = list(players.keys())
-        if len(options) > 5:
-            st.caption("Scroll sideways to see all players →")
-        selected_player_id = st.radio(
-            "Choose your player",
-            options=options,
-            index=None,
-            key=f"{room.room_code}_resume_player",
-            format_func=lambda pid: f"{players[pid].emoji or '👤'} {players[pid].name}",
-        )
-        state["selected_player_id"] = selected_player_id
-        existing_player = players.get(selected_player_id)
-        emoji = existing_player.emoji if existing_player else None
-        if existing_player and not emoji:
-            st.markdown("**Choose your emoji to resume**")
-            emoji = pick_emoji(key=f"resume_emoji_{room.room_code}_{selected_player_id}",
-                               taken=[p.emoji for p in room.players if p.emoji])
+        with st.container(border=True, key="card_resume_player"):
+            if state.get("notice"):
+                st.warning(state["notice"])
+            else:
+                st.write("Choose your player to continue.")
+            players = {player.player_id: player for player in room.players}
+            options = list(players.keys())
+            if len(options) > 5:
+                st.caption("Scroll sideways to see all players →")
+            selected_player_id = st.radio(
+                "Choose your player",
+                options=options,
+                index=None,
+                key=f"{room.room_code}_resume_player",
+                format_func=lambda pid: f"{players[pid].emoji or '👤'} {players[pid].name}",
+            )
+            state["selected_player_id"] = selected_player_id
+            existing_player = players.get(selected_player_id)
+            emoji = existing_player.emoji if existing_player else None
+            if existing_player and not emoji:
+                st.markdown("**Choose your emoji to resume**")
+                emoji = pick_emoji(key=f"resume_emoji_{room.room_code}_{selected_player_id}",
+                                   taken=[p.emoji for p in room.players if p.emoji])
 
         action = "Resume game" if room.started else "Return to lobby"
         if st.button(action, key="reclaim_confirm", type="primary", width="stretch",

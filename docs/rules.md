@@ -13,7 +13,7 @@ Celebrate how well friends “get” one another.
 3. Other players select the room by its name, or by its code for a private room.
 4. Minimum players to start: **2**. Exactly two players use two-player mode; three or more use standard mode.
 5. Storyteller order is randomized once at game start, then rotates every round.
-6. During a game, players can leave permanently from the **Game settings** button. If their departure would leave fewer than two players, or reduce a standard game to two, they must confirm that the game will end for everyone. Otherwise the remaining players continue; if the host leaves, another player becomes host.
+6. During a game, players can leave permanently from the **Game settings** button. If their departure would leave fewer than two players, reduce a standard game to two, or leave fewer than four in Hot Seat, they must confirm that the game will end for everyone. Otherwise the remaining players continue; if the host leaves, another player becomes host. A Hot Seat game ended by departure uses the remaining players' current scores.
 
 ### 1.3 Turn Structure
 In standard mode, each round follows this flow:
@@ -26,6 +26,8 @@ In standard mode, each round follows this flow:
 4. **Guessing** — Listeners guess the Storyteller's answer from the other players' answers; their own answer is hidden.
 5. **Reveal & scoring** — Storyteller answer is revealed, listener guesses are shown, points are applied.
 6. **Rotation** — If no winner yet, next Storyteller starts the next round.
+
+**Hot Seat** is an optional game style for at least four players, selected by the host in the lobby. If the lobby drops below four, it returns to Classic. The Storyteller chooses and confirms a theme and level, which remain fixed for that turn, then all Listeners privately vote Take or Pass on a sampled question. Each vote is final; everyone sees only the number of submitted votes. After all Listeners vote, more than half must choose Take for approval. Otherwise the question is rejected. The first player to choose Next starts sampling another question using the same theme and level; each other player remains on the rejected question until they choose Next themselves. If generation is interrupted, another player can retry after advancing. An approved question cannot be edited, and everyone proceeds directly to answer entry. There the Storyteller may answer or skip the round after confirmation; a skip awards exactly one point to each Listener regardless of level. Normal target-score checks apply. If a Listener leaves during voting, remaining eligible votes determine the result; a temporary disconnect does not remove a player.
 
 Question styles:
 - **Shallow**: lightweight, realistic, low-pressure prompts about an everyday preference, habit, routine, simple choice, or plausible situation. A generic poll is allowed and humor is optional.

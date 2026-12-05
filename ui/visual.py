@@ -42,12 +42,21 @@ def apply_style() -> None:
     .stApp h2 {{ background: #ffedcf; border-radius: 3rem; text-align: center; padding: .65rem 1rem;
       margin-bottom: .65rem; font-size: 2rem; line-height: 1.15; }}
     .stApp h3 {{ font-size: 1.35rem; }}
+    .participation-progress {{ padding: .25rem 0; }}
+    .participation-progress-head {{ display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin-bottom: .75rem; }}
+    .participation-progress-label {{ font-weight: 800; color: #603112; }}
+    .participation-progress-count {{ background: #f3e2c4; border-radius: 999px; padding: .2rem .65rem;
+      white-space: nowrap; font-weight: 800; color: #603112; }}
+    .participation-progress-track {{ height: .75rem; overflow: hidden; border-radius: 999px; background: #e7d6b7; }}
+    .participation-progress-fill {{ height: 100%; background: #63750c; border-radius: inherit; }}
     [data-testid="stImage"] {{ margin: auto; }}
     [data-testid="stCaptionContainer"] p {{ color: #6b492d; }}
     [data-testid="stVerticalBlock"][class*="st-key-card_"] {{ background: #fff0d4; border: 2px solid #9b5c24; border-radius: 24px; padding: 1rem; box-shadow: 0 5px 0 #957a4b33; }}
     div.stButton button {{ min-height: 3.5rem; border-radius: 999px; font-weight: 900; font-size: 1.12rem; border: 2px solid #9d591e; background: #fff0d4; color: #603112; box-shadow: 0 4px 0 #84512c;
       transition: transform .1s ease, box-shadow .1s ease; }}
     div.stButton > button[kind="primary"] {{ background: #a45617; border-color: #8e4817; color: #fff1d8; box-shadow: 0 5px 0 #69350f; }}
+    .st-key-hot_seat_take div.stButton > button[kind="primary"] {{ background: #63750c; border-color: #4e5f08; color: #fff0d4; box-shadow: 0 4px 0 #4d5c09; }}
+    .st-key-hot_seat_take div.stButton > button[kind="primary"]:hover {{ background: #53640a; color: #fff8ed; }}
     div.stButton button p {{ color: inherit; font-size: 1.15rem; font-weight: 900; }}
     div.stButton button:hover {{ border-color: #6e7b17; color: #603112; background: #f7dfad; }}
     div.stButton > button[kind="primary"]:hover {{ background: #8d4815; color: #fff8ed; }}
@@ -122,6 +131,13 @@ def apply_style() -> None:
       box-shadow: 0 4px 0 #30251f; }}
     .st-key-leave_game_popover [data-testid="stPopoverButton"] {{ background: #ad4438; border-color: #7e2d26;
       box-shadow: 0 4px 0 #7e2d26; }}
+    .st-key-hot_skip_popover [data-testid="stPopoverButton"] {{ background: #ad4438; border-color: #7e2d26;
+      color: #fff0d4; box-shadow: 0 4px 0 #7e2d26; }}
+    .st-key-hot_skip_popover [data-testid="stPopoverButton"] p {{ color: inherit; }}
+    .st-key-hot_skip_popover [data-testid="stPopoverButton"]:hover {{ background: #92352d; border-color: #6f251f; color: #fff0d4; }}
+    [class*="_hot_skip_confirm"] div.stButton > button {{ background: #ad4438; border-color: #7e2d26;
+      color: #fff0d4; box-shadow: 0 4px 0 #7e2d26; }}
+    [class*="_hot_skip_confirm"] div.stButton > button:hover {{ background: #92352d; border-color: #6f251f; color: #fff0d4; }}
     .st-key-confirm_leave_game div.stButton > button {{ background: #ad4438; border-color: #7e2d26;
       color: #fff0d4; box-shadow: 0 4px 0 #7e2d26; }}
     .st-key-confirm_leave_game div.stButton > button:hover {{ background: #92352d;
@@ -158,6 +174,8 @@ def apply_style() -> None:
     [data-testid="stPills"] button[aria-pressed="true"], [data-testid="stSegmentedControl"] button[aria-pressed="true"] {{ background: #e0e8a3; border: 2px solid #718615; color: #354300; }}
     [class*="_theme_select"] [role="radiogroup"] {{ display: grid; grid-auto-flow: column;
       grid-template-rows: repeat(5, auto); grid-auto-columns: minmax(8rem, 1fr); gap: .5rem; overflow-x: auto; }}
+    [class*="_level_select"] [role="radiogroup"] {{ display: grid; grid-auto-flow: row !important;
+      grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; }}
     [class*="_theme_select"] [role="radio"], [class*="_level_select"] [role="radio"] {{
       min-height: 3rem; background: #fff0d4; color: #603112; border: 2px solid #a56b32;
       border-radius: 18px; font-weight: 800; }}
@@ -166,8 +184,28 @@ def apply_style() -> None:
     [class*="_theme_select"] [role="radio"][aria-checked="true"]::after,
     [class*="_level_select"] [role="radio"][aria-checked="true"]::after {{ content: "✓"; color: #4a6414;
       font-size: 1.1rem; font-weight: 900; margin-left: .35rem; }}
+    .st-key-card_theme_selection {{ border: 0 !important; border-radius: 2rem !important;
+      background: #fff0d9 !important; padding: 1.5rem !important; }}
+    .st-key-card_theme_selection h2 {{ background: none !important; padding: 0 !important;
+      font-size: clamp(2rem, 6vw, 2.8rem) !important; }}
+    .st-key-card_theme_selection [data-testid="stWidgetLabel"] p {{ font-size: 1.1rem; font-weight: 900; }}
+    .st-key-card_theme_selection [role="radio"] {{ background: #f3e2c4; border: 2px solid transparent;
+      border-radius: 999px; font-size: 1rem; }}
+    .st-key-card_theme_selection [role="radio"][aria-checked="true"] {{ background: #819439;
+      border-color: #819439; color: #fff7e6; }}
+    .st-key-card_theme_selection [role="radio"][aria-checked="true"] p {{ color: #fff7e6 !important; }}
+    .st-key-card_theme_selection [role="radio"][aria-checked="true"]::after {{ color: #fff7e6; }}
+    .st-key-card_theme_selection [role="radio"]:hover {{ background: #c6d88c; border-color: #819439; }}
+    .st-key-card_theme_selection [role="radio"][aria-checked="true"]:hover {{ background: #97a94b;
+      border-color: #71852e; }}
+    .st-key-card_theme_selection [role="radio"][aria-checked="true"]:hover p {{ color: #263300 !important; }}
+    .st-key-card_theme_selection [role="radio"][aria-checked="true"]:hover::after {{ color: #263300; }}
     [class*="_vibe_confirm"] div.stButton > button[kind="primary"] {{ background: #63750c; border-color: #4e5f08; box-shadow: 0 5px 0 #4d5c09; }}
     [class*="_vibe_confirm"] div.stButton > button[kind="primary"]:hover {{ background: #53640a; }}
+    .st-key-hot_vibe_popover [data-testid="stPopoverButton"] {{ background: #63750c; border-color: #4e5f08;
+      color: #fff0d4; box-shadow: 0 5px 0 #4d5c09; }}
+    .st-key-hot_vibe_popover [data-testid="stPopoverButton"] p {{ color: inherit; }}
+    .st-key-hot_vibe_popover [data-testid="stPopoverButton"]:hover {{ background: #53640a; color: #fff0d4; }}
     .room-card-title {{ margin: 0 0 .5rem; overflow-wrap: anywhere; color: #603112; font-size: 1.45rem; font-weight: 900; }}
     .room-details {{ margin: 0; }}
     .room-detail {{ display: flex; justify-content: space-between; align-items: baseline; gap: 1rem;
@@ -181,8 +219,25 @@ def apply_style() -> None:
     .role-pill {{ background: #f7dfad; color: #603112; }}
     .waiting-card {{ text-align: center; color: #603112; background: #fff0d4; border-radius: 28px;
       padding: .5rem 1rem; box-shadow: 0 5px 0 #957a4b33; }}
+    .rejection-stamp-wrap {{ display: flex; justify-content: center; padding: .8rem 1rem; }}
+    .rejection-stamp {{ display: inline-block; max-width: 100%; padding: .45rem 1rem;
+      border: 4px solid #d6533d; border-radius: 16px; background: #fff0d4; color: #a93524;
+      box-shadow: 0 3px 0 #bd9a7b55; transform: rotate(-3deg); text-align: center;
+      font-size: clamp(1.3rem, 5vw, 2rem); line-height: 1.15; font-weight: 900; overflow-wrap: anywhere; }}
+    .question-card.rejected-question {{ position: relative; }}
+    .rejected-question .rejection-stamp {{ position: absolute; left: 50%; top: 65%;
+      width: max-content; max-width: 90%; transform: translate(-50%, -50%) rotate(-3deg);
+      background: rgba(255, 240, 212, .88); }}
+    .st-key-hot_approved_question {{ position: relative; }}
+    .hot-approved-stamp {{ position: absolute; z-index: 3; left: 50%; top: 60%;
+      transform: translate(-50%, -50%) rotate(-3deg); width: max-content; max-width: 90%;
+      padding: .45rem 1rem; border: 4px solid #63750c; border-radius: 16px;
+      background: rgba(255, 240, 212, .94); color: #4e5f08; box-shadow: 0 3px 0 #7d8c4355;
+      font-size: clamp(1.3rem, 5vw, 2rem); line-height: 1.15; font-weight: 900;
+      text-align: center; overflow-wrap: anywhere; pointer-events: none; }}
     .waiting-title {{ padding: 1rem .3rem .4rem; font-size: clamp(1.45rem, 5vw, 2rem);
       line-height: 1.2; font-weight: 900; overflow-wrap: anywhere; }}
+    .waiting-card.small-title .waiting-title {{ font-size: clamp(1.1rem, 3.8vw, 1.5rem); }}
     .waiting-detail {{ padding: .5rem .5rem .4rem; font-size: 1.1rem; }}
     .waiting-dots {{ display: flex; justify-content: center; gap: .8rem; padding: .5rem; }}
     .waiting-dots span {{ width: .8rem; height: .8rem; border-radius: 50%; background: #e9ad45;
@@ -391,9 +446,12 @@ def render_brand() -> None:
         st.image(str(LOGO), width=260, alt="Thorajit")
 
 
-def question_card(question: str) -> None:
+def question_card(question: str, *, rejected: bool = False) -> None:
     """Display the current prompt consistently across the round."""
-    st.html(f'<div class="question-card" role="group" aria-label="Question">{html.escape(str(question))}</div>')
+    text = html.escape(str(question))
+    stamp = '<div class="rejection-stamp" role="status">Question rejected</div>' if rejected else ''
+    class_name = 'question-card rejected-question' if rejected else 'question-card'
+    st.html(f'<div class="{class_name}" role="group" aria-label="Question">{text}{stamp}</div>')
 
 
 def question_context(theme: str, level: str) -> None:
@@ -402,10 +460,34 @@ def question_context(theme: str, level: str) -> None:
     st.html(f'<div class="question-context"><div class="question-setup-text">{html.escape(text)}</div></div>')
 
 
-def waiting_card(title: str, detail: str) -> None:
+def rejection_stamp() -> None:
+    """Show a readable verdict in the game's rejection treatment."""
+    st.html('<div class="rejection-stamp-wrap"><div class="rejection-stamp" role="status">'
+            'Question rejected</div></div>')
+
+
+def participation_progress(label: str, completed: int, total: int, *, show_count: bool = True) -> None:
+    """Display shared participation without exposing individual responses."""
+    total = max(0, total)
+    completed = max(0, min(completed, total))
+    width = 100 * completed / total if total else 0
+    count = f'<span class="participation-progress-count">{completed} of {total}</span>' if show_count else ''
+    st.html(
+        f'<div class="participation-progress"><div class="participation-progress-head">'
+        f'<span class="participation-progress-label">{html.escape(label)}</span>{count}</div>'
+        f'<div class="participation-progress-track" role="progressbar" aria-label="{html.escape(label, quote=True)}" '
+        f'aria-valuemin="0" aria-valuemax="{total}" aria-valuenow="{completed}" '
+        f'aria-valuetext="{completed} of {total}">'
+        f'<div class="participation-progress-fill" style="width:{width:.2f}%"></div></div></div>'
+    )
+
+
+def waiting_card(title: str, detail: str, *, small_title: bool = False) -> None:
     """Show a non-interactive waiting status with an accessible text equivalent."""
     detail_html = f'<div class="waiting-detail">{html.escape(detail)}</div>' if detail else ""
     card_class = "waiting-card" if detail else "waiting-card compact"
+    if small_title:
+        card_class += " small-title"
     st.html(f'<div class="{card_class}" role="status"><div class="waiting-title">{html.escape(title)}</div>'
             f'{detail_html}<div class="waiting-dots" aria-hidden="true"><span></span><span></span><span></span></div></div>')
 

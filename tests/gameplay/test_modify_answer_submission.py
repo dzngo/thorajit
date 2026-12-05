@@ -58,7 +58,7 @@ class ModifyAnswerSubmissionTests(unittest.TestCase):
             self.assertEqual(reconnected_host.text_area[0].value, 'Original answer')
             host.text_area[0].input('Revised answer').run()
             guest_app.run()
-            self.assertTrue(any('0 of 3 players have submitted' in info.value for info in guest_app.info))
+            self.assertTrue(any('Answers submitted' in item.value and '0 of 3' in item.value for item in guest_app.get('html')))
             guest_app.text_area[0].input('Guest answer').run()
             guest_app.button(key=f'{room.room_code}_submit_answer_{guest.player_id}').click().run()
             saved = rooms.get_room_by_code(room.room_code).game_state

@@ -259,6 +259,23 @@ class RoomService:
         room.__dict__.update(latest.__dict__)
         return room
 
+    def set_game_style(self, room: Room, style: str) -> Room:
+        if style not in ("classic", "hot_seat"):
+            raise ValueError("Choose an available game style.")
+        def update(latest: Room) -> None:
+            if latest.started or latest.host_id != room.host_id:
+                raise RoomSettingsConflictError("Room settings changed.")
+            if style == "hot_seat" and len(latest.players) < 4:
+                raise ValueError("Hot Seat requires at least four players.")
+            latest.settings.game_style = style
+            latest.update_timestamp()
+        try:
+            latest, _ = self.repository.update(room.room_code, update)
+        except KeyError as exc:
+            raise RoomNotFoundError("This room is no longer available.") from exc
+        room.__dict__.update(latest.__dict__)
+        return room
+
     def remove_player(self, room: Room, player_id: str) -> Room:
         """Remove a player from the current lobby without losing other updates."""
         def remove(latest: Room) -> None:
@@ -267,6 +284,8 @@ class RoomService:
             filtered = [player for player in latest.players if player.player_id != player_id]
             if len(filtered) != len(latest.players):
                 latest.players = filtered
+                if len(filtered) < 4 and latest.settings.game_style == "hot_seat":
+                    latest.settings.game_style = "classic"
                 latest.update_timestamp()
 
         try:
