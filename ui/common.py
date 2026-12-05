@@ -49,7 +49,7 @@ def rerun() -> None:
 
 def show_room_summary(room: Room, display_llm: bool = False, *, show_private_name: bool = False,
                       show_mode: bool = True, show_room_code: bool = False,
-                      player_name: str | None = None) -> None:
+                      player_name: str | None = None, show_game_style: bool | None = None) -> None:
     display_name = room.name
     settings = room.settings
     language_name = SUPPORTED_LANGUAGES.get(settings.language.lower(), settings.language.upper())
@@ -70,7 +70,10 @@ def show_room_summary(room: Room, display_llm: bool = False, *, show_private_nam
     ])
     if show_mode:
         rows.append(("Mode", "Two players" if mode == "two_player" else "Standard"))
-        rows.append(("Game style", "Hot Seat" if getattr(settings, "game_style", "classic") == "hot_seat" else "Classic"))
+    if show_game_style if show_game_style is not None else show_mode:
+        style = (room.game_state or {}).get("game_style") if room.started else None
+        style = style or getattr(settings, "game_style", "classic")
+        rows.append(("Game style", "Hot Seat" if style == "hot_seat" else "Classic"))
     if display_llm:
         rows.append(("Assistant", SUPPORTED_LLM_MODELS.get(settings.llm_model, settings.llm_model)))
     details = "".join(

@@ -58,6 +58,11 @@ class HotSeatUITests(unittest.TestCase):
             host = apps[storyteller].run()
             self.assertNotIn('Edit question', [b.label for b in host.button])
             self.assertTrue(host.text_area)
+            host.text_area[0].input('An unfinished answer').run()
+            host.button(key=f'{room.room_code}_hot_keep_playing').click().run()
+            self.assertFalse(host.session_state.hot_skip_popover)
+            self.assertEqual(host.text_area[0].value, 'An unfinished answer')
+            self.assertEqual(repo.get_by_code(room.room_code).game_state['phase'], 'answer_entry')
             for pid in listeners:
                 listener = apps[pid].run()
                 self.assertTrue(listener.text_area)
@@ -113,12 +118,12 @@ HostFlow(rooms, Mock(), Mock())._render_lobby()
             app.session_state.path = str(path)
             app.session_state.active_room_code = room.room_code
             app.session_state.player_profile = {'player_id': storyteller, 'name': player.name}
-            app.run().button(key=f'{room.room_code}_vibe_confirm').click().run()
+            app.run()
             self.assertEqual(repo.get_by_code(room.room_code).game_state['phase'], 'theme_selection')
             self.assertTrue(any('cannot change' in warning.value.lower() for warning in app.warning))
             app.button(key=f'{room.room_code}_hot_vibe_cancel').click().run()
             self.assertEqual(repo.get_by_code(room.room_code).game_state['phase'], 'theme_selection')
-            app.button(key=f'{room.room_code}_vibe_confirm').click().run()
+            self.assertFalse(app.session_state.hot_vibe_popover)
             app.button(key=f'{room.room_code}_hot_vibe_confirm').click().run()
             self.assertFalse(app.exception)
             state = repo.get_by_code(room.room_code).game_state

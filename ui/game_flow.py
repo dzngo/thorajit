@@ -31,6 +31,7 @@ from services.question_bank import (
 from storage.question_events import QuestionEvents
 from storage.room_repository import RoomStorageError
 from ui import common, visual
+from ui.components.hot_seat_approval import show_approval
 
 logger = logging.getLogger(__name__)
 
@@ -290,7 +291,8 @@ class GameFlow:
                     )
         elif panel == "settings":
             with st.container(border=True, key="card_game_settings"):
-                common.show_room_summary(room, show_mode=False, show_room_code=True, player_name=current_player_name)
+                common.show_room_summary(room, show_mode=False, show_game_style=True, show_room_code=True,
+                                         player_name=current_player_name)
                 actions, close = st.columns(2)
                 with actions:
                     if st.button("Back to main menu", key=f"{room.room_code}_back_to_main_menu", width="stretch"):
@@ -466,8 +468,8 @@ class GameFlow:
                 self._render_question_wait(room, storyteller_id)
             return
 
-        st.header("Set the vibe")
         with st.container(border=True, key="card_theme_selection"):
+            st.header("Set the vibe")
             st.write("You are the Storyteller. Choose a theme and level for this round.")
             theme_key = f"{room.room_code}_theme_select"
             saved = (state.get("saved_questions_by_player") or {}).get(current_player_id, [])
@@ -490,44 +492,34 @@ class GameFlow:
             selected_level = str(state.get("selected_level") or Level.SHALLOW.value).lower()
             if level_key not in st.session_state or st.session_state[level_key] not in levels:
                 st.session_state[level_key] = selected_level if selected_level in levels else levels[0]
-            level = st.segmented_control(
+            level = st.pills(
                 "Choose a level", options=levels, format_func=str.title, key=level_key, required=True, width="stretch"
             )
-            confirmation_key = f"{room.room_code}_hot_vibe_confirmation_{state.get('round', 1)}_{storyteller_id}"
             hot_seat = state.get("game_style") == "hot_seat"
-            confirming = hot_seat and st.session_state.get(confirmation_key, False)
-            if not confirming and st.button(
-                "Confirm" if hot_seat else "Continue",
-                key=f"{room.room_code}_vibe_confirm",
-                type="primary",
-                width="stretch",
-            ):
-                if hot_seat:
-                    st.session_state[confirmation_key] = True
-                    common.rerun()
-                else:
-                    self._clear_question_draft(room, state)
-                    state["selected_theme"] = selected
-                    state["selected_level"] = level
-                    state["phase"] = "question_generation"
-                    self._save_state(room, state)
-            if confirming:
-                st.warning(
-                    "You cannot change the theme or level during this Hot Seat turn, even if a question is rejected."
-                )
-                back, confirm = st.columns(2)
-                if back.button("Go back", key=f"{room.room_code}_hot_vibe_cancel", width="stretch"):
-                    st.session_state.pop(confirmation_key, None)
-                    common.rerun()
-                if confirm.button(
-                    "Confirm and start", key=f"{room.room_code}_hot_vibe_confirm", type="primary", width="stretch"
-                ):
-                    st.session_state.pop(confirmation_key, None)
-                    self._clear_question_draft(room, state)
-                    state["selected_theme"] = selected
-                    state["selected_level"] = level
-                    state["phase"] = "question_generation"
-                    self._save_state(room, state)
+            if hot_seat:
+                with st.popover("Confirm", key="hot_vibe_popover", on_change="rerun", width="stretch"):
+                    st.warning(
+                        "You cannot change the theme or level during this Hot Seat turn, even if a question is rejected."
+                    )
+                    back, confirm = st.columns(2)
+                    back.button(
+                        "Go back", key=f"{room.room_code}_hot_vibe_cancel", width="stretch",
+                        on_click=lambda: st.session_state.update(hot_vibe_popover=False),
+                    )
+                    if confirm.button(
+                        "Confirm and start", key=f"{room.room_code}_hot_vibe_confirm", type="primary", width="stretch"
+                    ):
+                        self._clear_question_draft(room, state)
+                        state["selected_theme"] = selected
+                        state["selected_level"] = level
+                        state["phase"] = "question_generation"
+                        self._save_state(room, state)
+            elif st.button("Continue", key=f"{room.room_code}_vibe_confirm", type="primary", width="stretch"):
+                self._clear_question_draft(room, state)
+                state["selected_theme"] = selected
+                state["selected_level"] = level
+                state["phase"] = "question_generation"
+                self._save_state(room, state)
 
     def _render_question_phase(
         self,
@@ -802,7 +794,7 @@ class GameFlow:
             listeners = [p.player_id for p in room.players if p.player_id != storyteller_id]
             votes = state.get("hot_seat_votes") or {}
             if storyteller:
-                visual.waiting_card("Your Listeners are judging your question", "")
+                visual.waiting_card("Your Listeners are judging your question", "", small_title=True)
             elif current_player_id in votes:
                 visual.waiting_card("Vote submitted", "")
             elif current_player_id in listeners:
@@ -824,7 +816,7 @@ class GameFlow:
                     except (ValueError, GameStateConflictError) as exc:
                         st.warning(str(exc))
                     common.rerun()
-            st.info(f"{sum(pid in votes for pid in listeners)} of {len(listeners)} Listeners have voted.")
+            visual.participation_progress("Listeners voted", sum(pid in votes for pid in listeners), len(listeners))
         elif phase == "hot_seat_rejected":
             if current_player_id and st.button(
                 "Next", key=f"{room.room_code}_hot_continue", type="primary", width="stretch"
@@ -870,7 +862,12 @@ class GameFlow:
         is_editing = not submitted or bool(st.session_state.get(editing_key, False))
         st.header("Question")
         visual.question_context(self._current_theme(state), self._current_level_value(state))
-        self._render_save_question(room, state, storyteller_id, current_player_id)
+        if state.get("game_style") == "hot_seat" and state.get("hot_seat_vote_id") and current_player_id:
+            with st.container(key="hot_approved_question"):
+                self._render_save_question(room, state, storyteller_id, current_player_id)
+            show_approval(room.room_code, state["hot_seat_vote_id"], current_player_id)
+        else:
+            self._render_save_question(room, state, storyteller_id, current_player_id)
 
         if not current_player_id:
             st.info("Waiting for your player session...")
@@ -925,11 +922,14 @@ class GameFlow:
             )
 
         if state.get("game_style") == "hot_seat" and current_player_id == storyteller_id:
-            with st.popover("Skip round", key="hot_skip_popover", icon=":material/flag:", width="stretch"):
+            with st.popover("Skip round", key="hot_skip_popover", icon=":material/flag:", on_change="rerun", width="stretch"):
                 st.write("Each Listener will receive 1 point !")
-                if st.button("Keep playing", key=f"{room.room_code}_hot_keep_playing", width="stretch"):
-                    common.rerun()
-                if st.button("Confirm skip round", key=f"{room.room_code}_hot_skip_confirm", width="stretch"):
+                keep_playing, confirm_skip = st.columns(2)
+                keep_playing.button(
+                    "Keep playing", key=f"{room.room_code}_hot_keep_playing", width="stretch",
+                    on_click=lambda: st.session_state.update(hot_skip_popover=False),
+                )
+                if confirm_skip.button("Confirm skip round", key=f"{room.room_code}_hot_skip_confirm", width="stretch"):
                     try:
                         self.game_service.skip_hot_seat_round(
                             room, current_player_id, state.get("hot_seat_vote_id", "")
@@ -940,16 +940,16 @@ class GameFlow:
 
         pending_count = sum(player.player_id not in submissions for player in room.players)
         if pending_count > 0:
+            submitted_count = len(room.players) - pending_count
             if is_editing:
-                submitted_count = len(room.players) - pending_count
-                message = f"{submitted_count} of {len(room.players)} players have submitted an answer."
                 if pending_count == 1 and current_player_id not in submissions:
-                    message = "Only you have not yet submitted."
-                st.info(message)
+                    visual.participation_progress("Only you have not yet submitted.", submitted_count, len(room.players), show_count=False)
+                else:
+                    visual.participation_progress("Answers submitted", submitted_count, len(room.players))
             else:
                 label = "player" if pending_count == 1 else "players"
                 message = f"Waiting for {pending_count} {label} to answer…"
-                visual.waiting_card(message, "")
+                visual.participation_progress(message, submitted_count, len(room.players))
         else:
             message = (
                 "All answers submitted. Moving to judgment..."
@@ -1275,10 +1275,7 @@ class GameFlow:
         if remaining_count > 0:
             label = "listener" if remaining_count == 1 else "listeners"
             message = f"Waiting for {remaining_count} {label} to choose…"
-            if current_player_id in listener_ids and current_player_id not in guesses:
-                st.info(message)
-            else:
-                visual.waiting_card(message, "")
+            visual.participation_progress(message, len(listener_ids) - remaining_count, len(listener_ids))
         else:
             state["phase"] = "reveal"
             self._save_state(room, state, refresh_on_conflict=True)
@@ -2151,7 +2148,7 @@ class GameFlow:
                 removed_toast.toast("Question removed from your saved list.", icon=":material/bookmark:")
         question = state.get("question") or {}
         text = str(question.get("question") or "")
-        if not player_id or player_id == storyteller_id or not question.get("question_id"):
+        if state.get("game_style") == "hot_seat" or not player_id or player_id == storyteller_id or not question.get("question_id"):
             visual.question_card(text)
             return
         saved = state.setdefault("saved_questions_by_player", {}).setdefault(player_id, [])

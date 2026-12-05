@@ -22,6 +22,17 @@ class RoomSummaryUITests(unittest.TestCase):
         self.assertNotIn('<dt>Room code</dt>', st.html.call_args.args[0])
 
     @patch('ui.common.st')
+    def test_game_settings_show_saved_game_style_without_player_count_mode(self, st):
+        st.container.return_value = MagicMock()
+        room = self.room()
+        room.started = True
+        for style, label in [('hot_seat', 'Hot Seat'), ('classic', 'Classic')]:
+            room.game_state = {'game_style': style}
+            common.show_room_summary(room, show_mode=False, show_game_style=True)
+            self.assertIn(f'<dt>Game style</dt><dd>{label}</dd>', st.html.call_args.args[0])
+            self.assertNotIn('<dt>Mode</dt>', st.html.call_args.args[0])
+
+    @patch('ui.common.st')
     def test_game_settings_show_the_current_player_name_safely(self, st):
         st.container.return_value = MagicMock()
         common.show_room_summary(self.room(), player_name='Alex <Guest>')
