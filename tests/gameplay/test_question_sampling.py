@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from services.question_bank import eligible_questions, load_questions, sample_question
+from services.question_bank import eligible_questions, load_questions, order_themes_by_distribution, sample_question
 from storage.question_events import QuestionEvents
 
 
@@ -24,6 +24,23 @@ class QuestionSamplingTests(unittest.TestCase):
 
     def test_random_and_confirmed_exclusion(self):
         self.assertEqual({'b', 'd'}, {q['id'] for q in eligible_questions(self.questions, 'Random 🎲', 'deep', [], ['a'])})
+
+    def test_opinion_samples_only_matching_deep_questions(self):
+        questions = [{'id': 'o', 'level': 'deep', 'themes': ['opinion']},
+                     {'id': 'other', 'level': 'deep', 'themes': ['work']},
+                     {'id': 'shallow', 'level': 'shallow', 'themes': ['opinion']}]
+        self.assertEqual([questions[0]], eligible_questions(questions, 'Opinion 💭', 'deep', [], []))
+
+    def test_theme_order_counts_only_selected_level(self):
+        questions = [{'level': 'shallow', 'themes': ['work']}] * 3 + [
+            {'level': 'deep', 'themes': ['opinion']},
+            {'level': 'deep', 'themes': ['opinion', 'work']},
+        ]
+        themes = ['Work 💼', 'Opinion 💭', 'Random 🎲']
+        self.assertEqual(order_themes_by_distribution(themes, questions, 'deep'),
+                         ['Random 🎲', 'Opinion 💭', 'Work 💼'])
+        self.assertEqual(order_themes_by_distribution(themes, questions, 'shallow'),
+                         ['Random 🎲', 'Work 💼', 'Opinion 💭'])
 
     def test_bank_is_readable(self):
         questions = load_questions()

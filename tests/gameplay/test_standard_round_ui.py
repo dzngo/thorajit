@@ -124,6 +124,37 @@ class StandardRoundUITests(unittest.TestCase):
             self.assertEqual(updated['selected_theme'], 'Random 🎲')
             self.assertEqual(updated['phase'], 'question_generation')
 
+    def test_opinion_is_available_only_for_deep_and_can_be_sampled(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / 'rooms.json'
+            repo = RoomRepository(path)
+            rooms = RoomService(repo)
+            room = rooms.create_room('Alex', 'Friends', RoomSettings(), is_private=False, emoji='😀')
+            rooms.add_player(room, 'Bea', emoji='🐸')
+            GameService(rooms).start_game(room)
+            storyteller = room.game_state['storyteller_order'][0]
+            player = next(player for player in room.players if player.player_id == storyteller)
+            app = AppTest.from_string(APP, default_timeout=15)
+            app.session_state.path = str(path)
+            app.session_state.active_room_code = room.room_code
+            app.session_state.player_profile = {'player_id': storyteller, 'name': player.name}
+            app.run()
+            def widget(suffix):
+                return next(item for item in app.get('pills') if item.key == f'{room.room_code}_{suffix}')
+            self.assertNotIn('Opinion 💭', widget('theme_select').options)
+            widget('level_select').set_value('deep').run()
+            self.assertIn('Opinion 💭', widget('theme_select').options)
+            widget('theme_select').set_value('Opinion 💭').run()
+            widget('level_select').set_value('shallow').run()
+            self.assertNotIn('Opinion 💭', widget('theme_select').options)
+            self.assertNotEqual(widget('theme_select').value, 'Opinion 💭')
+            widget('level_select').set_value('deep').run()
+            widget('theme_select').set_value('Opinion 💭').run()
+            app.button(key=f'{room.room_code}_vibe_confirm').click().run()
+            self.assertFalse(app.exception)
+            state = repo.get_by_code(room.room_code).game_state
+            self.assertEqual((state['selected_theme'], state['selected_level']), ('Opinion 💭', 'deep'))
+
     def test_three_sessions_play_from_theme_selection_to_reveal(self):
         source = '''
 import streamlit as st

@@ -36,6 +36,8 @@ DEFAULT_THEMES: List[str] = [
     "Random 🎲",
 ]
 
+DEEP_ONLY_THEMES: List[str] = ["Opinion 💭"]
+
 THEME_DESCRIPTIONS: Dict[str, List[str]] = {
     "Yourself 🌱": [
         "Self-awareness and identity shifts",
