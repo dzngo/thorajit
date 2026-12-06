@@ -13,7 +13,7 @@ from typing import Dict, List, Optional
 
 import streamlit as st
 
-from models import DEFAULT_THEMES, Level, Player, Room
+from models import DEEP_ONLY_THEMES, DEFAULT_THEMES, Level, Player, Room
 from services.game_service import GameService, GameStateConflictError, LeaveWouldEndGame
 from services.two_player_game import judge_answer, player_statistics
 from services.assisted_sampling import assisted_candidates
@@ -480,13 +480,6 @@ class GameFlow:
             ):
                 state["phase"] = "saved_questions"
                 self._save_state(room, state)
-            themes = order_themes_by_distribution(DEFAULT_THEMES, load_questions())
-            saved_theme = str(state.get("selected_theme") or "")
-            if theme_key not in st.session_state or st.session_state[theme_key] not in themes:
-                st.session_state[theme_key] = saved_theme if saved_theme in themes else themes[0]
-            selected = st.pills(
-                "Choose a theme", options=themes, key=theme_key, required=True, width="stretch", wrap=True
-            )
             level_key = f"{room.room_code}_level_select"
             levels = [Level.SHALLOW.value, Level.DEEP.value]
             selected_level = str(state.get("selected_level") or Level.SHALLOW.value).lower()
@@ -494,6 +487,14 @@ class GameFlow:
                 st.session_state[level_key] = selected_level if selected_level in levels else levels[0]
             level = st.pills(
                 "Choose a level", options=levels, format_func=str.title, key=level_key, required=True, width="stretch"
+            )
+            available_themes = DEFAULT_THEMES + (DEEP_ONLY_THEMES if level == Level.DEEP.value else [])
+            themes = order_themes_by_distribution(available_themes, load_questions(), level)
+            saved_theme = str(state.get("selected_theme") or "")
+            if theme_key not in st.session_state or st.session_state[theme_key] not in themes:
+                st.session_state[theme_key] = saved_theme if saved_theme in themes else themes[0]
+            selected = st.pills(
+                "Choose a theme", options=themes, key=theme_key, required=True, width="stretch", wrap=True
             )
             hot_seat = state.get("game_style") == "hot_seat"
             if hot_seat:
@@ -532,11 +533,16 @@ class GameFlow:
         hot_seat = state.get("game_style") == "hot_seat"
         generation_owner = state.get("hot_seat_generation_owner") or storyteller_id
         if (hot_seat and current_player_id != generation_owner) or (not hot_seat and not can_act):
-            if hot_seat and state.get("hot_seat_generation_owner"):
+            exhausted = hot_seat and state.get("question_autogen_attempted") and not state.get("question")
+            if exhausted:
+                st.warning("No more unseen questions are available for this theme and level. "
+                           "The player finding the question can restart the pool if questions remain; "
+                           "otherwise the host can end the game from Game settings.")
+            elif hot_seat and state.get("hot_seat_generation_owner"):
                 visual.waiting_card("Finding the next question…", "")
             else:
                 self._render_question_wait(room, storyteller_id)
-            if hot_seat and state.get("hot_seat_generation_owner") and current_player_id:
+            if hot_seat and state.get("hot_seat_generation_owner") and current_player_id and not exhausted:
                 if st.button("Retry finding a question", key=f"{room.room_code}_hot_generation_retry", width="stretch"):
                     try:
                         self.game_service.claim_hot_seat_generation(room, current_player_id)
@@ -563,18 +569,20 @@ class GameFlow:
                         state.get("confirmed_question_ids") or [],
                     )
                 }
+                if available:
+                    st.warning("No more unseen questions for this theme and level. Restart the question pool to see previously skipped questions again.")
                 if available and st.button("Restart my question pool", key=f"{room.room_code}_hot_reset_pool"):
                     seen = state.setdefault("question_seen_by_player", {}).setdefault(storyteller_id, [])
                     state["question_seen_by_player"][storyteller_id] = [qid for qid in seen if qid not in available]
                     state["question_autogen_attempted"] = False
                     self._save_state(room, state)
-                if not available:
+                elif not available:
                     st.warning(
-                        "No questions remain for this theme and level. The host can end the game from Game settings."
+                        "No eligible questions remain for this theme, level and language. "
+                        "Hot Seat settings are locked for this turn; the host can end the game from Game settings."
                     )
             return
 
-        st.header("Your question")
         question_error = st.session_state.pop(f"{room.room_code}_question_action_error", None)
         if question_error:
             st.error(question_error)
@@ -589,8 +597,9 @@ class GameFlow:
             )
             theme_slot = change.empty()
             change_theme_clicked = theme_slot.button(
-                "Change", key=f"{room.room_code}_question_change_theme", width="stretch"
+                "Change", key=f"{room.room_code}_question_change_theme", icon=":material/swap_horiz:", width="stretch"
             )
+        st.header("Your question")
         manual_key = f"{room.room_code}_question_text"
         prefill_key = f"{manual_key}_prefill"
         editing_key = f"{manual_key}_editing"
@@ -633,10 +642,15 @@ class GameFlow:
             pool = load_questions()
             if room.settings.language.lower() in ("vn", "vi"):
                 pool = [question for question in pool if has_vietnamese_template(question)]
-            if eligible_questions(pool, current_theme, current_level, [], confirmed) and st.button(
+            matching_questions = eligible_questions(pool, current_theme, current_level, [], confirmed)
+            if matching_questions:
+                st.warning("No more unseen questions for this theme and level. Change the theme or level, or restart the question pool to see previously skipped questions again.")
+            else:
+                st.warning("No eligible questions remain for this theme, level and language. Change the theme or level to continue.")
+            if matching_questions and st.button(
                 "Restart my question pool"
             ):
-                matching = {q["id"] for q in eligible_questions(pool, current_theme, current_level, [], confirmed)}
+                matching = {q["id"] for q in matching_questions}
                 state.setdefault("question_seen_by_player", {})[storyteller] = [
                     qid for qid in seen if qid not in matching
                 ]
@@ -684,7 +698,7 @@ class GameFlow:
             state["phase"] = "theme_selection"
             self._save_state(room, state, clear_on_success=self._question_draft_keys(room)[1:])
         if change_clicked:
-            theme_slot.button("Change", key=f"{room.room_code}_theme_busy", disabled=True, width="stretch")
+            theme_slot.button("Change", key=f"{room.room_code}_theme_busy", icon=":material/swap_horiz:", disabled=True, width="stretch")
             confirm_slot.button(
                 "Confirm question", key=f"{room.room_code}_confirm_busy", disabled=True, width="stretch"
             )
@@ -716,7 +730,7 @@ class GameFlow:
             else:
                 try:
                     theme_slot.button(
-                        "Change", key=f"{room.room_code}_theme_during_confirmation_busy", disabled=True, width="stretch"
+                        "Change", key=f"{room.room_code}_theme_during_confirmation_busy", icon=":material/swap_horiz:", disabled=True, width="stretch"
                     )
                     confirm_slot.button(
                         "Preparing your question…",
@@ -2245,10 +2259,6 @@ class GameFlow:
             state["question"] = None
             self._store_state(room, state, refresh_on_conflict=state.get("game_style") == "hot_seat")
             self._flush_events(room, state)
-            if state.get("game_style") == "hot_seat":
-                st.info("No more unseen questions for this theme and level.")
-            else:
-                st.info("No more unseen questions for this theme and level. Choose another theme or restart your pool.")
             return False
         try:
             question_en = candidate.get("display_template") or candidate["text"]

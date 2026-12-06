@@ -22,17 +22,25 @@ class Router:
     RULES_SUMMARY = dedent(
         """
         ### Roles
-        - **Storyteller** - chooses the theme, level, and final question, then submits the Storyteller answer.
+        - **Storyteller** - chooses the theme and level, then answers the selected question.
         - **Listeners** - submit plausible answers, then guess which answer belongs to the Storyteller.
 
         ---
 
-        ### How a round works: 3 or more players
+        ### Classic rounds: 3 or more players
         1. **Pick the vibe** - The Storyteller chooses a theme and level: Shallow or Deep.
         2. **Get a question** - A question is proposed; the Storyteller can edit it or ask for a new one.
         3. **Write answers** - Every player submits one answer to the same question.
         4. **Everyone guesses** - Listeners choose the answer they think belongs to the Storyteller.
         5. **Reveal & points** - The Storyteller answer is shown, guesses are revealed, and points are awarded.
+
+        ---
+
+        ### Hot Seat: 4 or more players
+        - The host chooses Hot Seat in the lobby. The Storyteller selects a theme and level, which stay fixed for the turn.
+        - All Listeners vote **Take** or **Pass** on each question. Votes are final and only the number of votes is shown.
+        - Once everyone has voted, more than half must choose Take for the question to be approved. Otherwise, each player can press **Next** to see a new question.
+        - An approved question cannot be edited or saved for later. The Storyteller may answer it or skip the round; skipping gives each Listener **1 point**, regardless of level.
 
         ---
 
@@ -47,8 +55,6 @@ class Router:
         ### Question styles
         - **Shallow** - funny, quick, low-pressure questions. Expect playful hypotheticals, silly choices, and imagined situations.
         - **Deep** - reflective, emotionally safe questions about memories, values, relationships, beliefs, hopes, or self-understanding.
-        - **Random theme** - a wildcard theme for surprising questions.
-
         ---
 
         ### Scoring rules

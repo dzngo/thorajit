@@ -129,9 +129,9 @@ def prepare_saved_question(item: dict, players: list, storyteller_id: str | None
     return question
 
 
-def order_themes_by_distribution(themes: list[str], questions: list[dict]) -> list[str]:
-    """Show Random first, then named themes by descending bank membership."""
-    counts = Counter(theme for question in questions for theme in set(question['themes']))
+def order_themes_by_distribution(themes: list[str], questions: list[dict], level: str) -> list[str]:
+    """Show Random first, then named themes by question count at the selected level."""
+    counts = Counter(theme for question in questions if question['level'] == level for theme in set(question['themes']))
     return sorted(themes, key=lambda theme: (
         theme.split()[0].lower() != 'random',
         -counts[theme.split()[0].lower()],

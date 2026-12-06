@@ -172,8 +172,8 @@ def apply_style() -> None:
     .st-key-welcome [data-testid="stExpander"] {{ margin: .5rem auto 0; width: min(100%, 24rem); }}
     [data-testid="stPills"] button, [data-testid="stSegmentedControl"] button {{ background: #fff0d4; color: #603112; border: 1px solid #aa773d; border-radius: 20px; font-weight: 800; }}
     [data-testid="stPills"] button[aria-pressed="true"], [data-testid="stSegmentedControl"] button[aria-pressed="true"] {{ background: #e0e8a3; border: 2px solid #718615; color: #354300; }}
-    [class*="_theme_select"] [role="radiogroup"] {{ display: grid; grid-auto-flow: column;
-      grid-template-rows: repeat(5, auto); grid-auto-columns: minmax(8rem, 1fr); gap: .5rem; overflow-x: auto; }}
+    [class*="_theme_select"] [role="radiogroup"] {{ display: grid; grid-auto-flow: row !important;
+      grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; }}
     [class*="_level_select"] [role="radiogroup"] {{ display: grid; grid-auto-flow: row !important;
       grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; }}
     [class*="_theme_select"] [role="radio"], [class*="_level_select"] [role="radio"] {{

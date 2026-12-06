@@ -12,7 +12,7 @@ Thorajit is a social game for two or more players about how well you know and un
 2. Each round, the Storyteller chooses a theme and answers a question. The other players write their own plausible answers.
 3. The other players try to find the Storyteller’s answer among the choices. Reveal the answers, score points, and pass the Storyteller role to the next player.
 
-With two players, the Storyteller judges the other player’s answer instead. Choose **Shallow** questions for everyday topics or **Deep** questions for more reflective conversations.
+With two players, the Storyteller judges the other player’s answer instead. Choose **Shallow** questions for everyday topics or **Deep** questions for more reflective conversations, including the Deep-only **Opinion** theme.
 
 With at least four players, the host can select **Hot Seat** in the lobby. The Storyteller confirms a theme and level for the turn, then the Listeners vote Take or Pass on sampled questions using those settings. A question is approved when more than half of the Listeners vote Take. The Storyteller can answer the approved question or skip the round, awarding each Listener one point.
 

@@ -29,10 +29,11 @@ In standard mode, each round follows this flow:
 
 **Hot Seat** is an optional game style for at least four players, selected by the host in the lobby. If the lobby drops below four, it returns to Classic. The Storyteller chooses and confirms a theme and level, which remain fixed for that turn, then all Listeners privately vote Take or Pass on a sampled question. Each vote is final; everyone sees only the number of submitted votes. After all Listeners vote, more than half must choose Take for approval. Otherwise the question is rejected. The first player to choose Next starts sampling another question using the same theme and level; each other player remains on the rejected question until they choose Next themselves. If generation is interrupted, another player can retry after advancing. An approved question cannot be edited, and everyone proceeds directly to answer entry. There the Storyteller may answer or skip the round after confirmation; a skip awards exactly one point to each Listener regardless of level. Normal target-score checks apply. If a Listener leaves during voting, remaining eligible votes determine the result; a temporary disconnect does not remove a player.
 
+When a question pool is exhausted, players are informed. If previously skipped questions remain eligible, the player selecting the question can restart that pool. In Classic, the Storyteller can also change the theme or level. In Hot Seat, those settings remain locked for the turn; if no eligible questions remain, the host can end the game from Game settings.
+
 Question styles:
 - **Shallow**: lightweight, realistic, low-pressure prompts about an everyday preference, habit, routine, simple choice, or plausible situation. A generic poll is allowed and humor is optional.
 - **Deep**: reflective, emotionally safe prompts that invite a personally true answer.
-- **Random 🎲**: wildcard theme for surprising questions.
 
 The approved visual and interaction decisions, including loading states and the round recap, are recorded in [the Thorajit design notes](../design/thorajit/README.md). Update those notes when a design decision changes; written decisions supersede older mockups.
 

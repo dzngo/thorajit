@@ -66,3 +66,5 @@ In two-player mode, both players submit answers, then the Storyteller judges the
 
 
 See the [design notes](../design/thorajit/README.md) for visual and interaction decisions.
+
+When adding or changing player-facing features, update the in-game **How to play** summary, `docs/rules.md`, the README, and any relevant development or design notes as needed; check that the descriptions match the implemented behavior.
