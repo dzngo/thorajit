@@ -376,6 +376,7 @@ class GameService:
             "consecutive_question_skips": 0,
             "assisted_candidate_ids": [],
             "assisted_retry_after_skip": 5,
+            "assisted_next_source": "ai",
             "confirmed_question_ids": [],
             "saved_questions_by_player": {},
             "question_events_pending": [],
@@ -481,6 +482,7 @@ class GameService:
         state["consecutive_question_skips"] = 0
         state["assisted_candidate_ids"] = []
         state["assisted_retry_after_skip"] = 5
+        state["assisted_next_source"] = "ai"
         state["question_candidates"] = []
         state["current_candidate_index"] = 0
         state["answer_submissions"] = {}
