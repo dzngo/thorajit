@@ -38,7 +38,7 @@ class AssistedSamplingTests(unittest.TestCase):
     @patch('services.question_bank.random.choice', side_effect=lambda items: items[0])
     def test_trigger_batches_in_order_and_regenerates(self, _choice, assisted, load, _st):
         load.return_value = self.questions
-        assisted.side_effect = [['q9', 'q8', 'q7', 'q6', 'q5'], ['q12', 'q11', 'q10']]
+        assisted.side_effect = [['q9', 'q8', 'q7', 'q6', 'q5'], ['q19', 'q18', 'q17']]
         for _ in range(4):
             self.assertTrue(self.flow._prepare_question(self.room, self.state, 'prefill', notify=True, force=True))
         assisted.assert_not_called()
@@ -49,14 +49,27 @@ class AssistedSamplingTests(unittest.TestCase):
         self.assertEqual(len(history), 5)
         self.assertTrue(all(item['action'] == 'skipped' for item in history))
         self.assertNotIn('excluded', [item['id'] for item in assisted.call_args.args[3]])
-        for expected in ['q8', 'q7', 'q6', 'q5']:
+        for expected in ['q10', 'q8', 'q11', 'q7', 'q12', 'q6', 'q13', 'q5', 'q14']:
             self.flow._prepare_question(self.room, self.state, 'prefill', notify=True, force=True)
             self.assertEqual(self.state['question']['question_id'], expected)
         self.assertEqual(assisted.call_count, 1)
         self.flow._prepare_question(self.room, self.state, 'prefill', notify=True, force=True)
-        self.assertEqual(self.state['question']['question_id'], 'q12')
+        self.assertEqual(self.state['question']['question_id'], 'q19')
         self.assertEqual(assisted.call_count, 2)
-        self.assertEqual(len(assisted.call_args.args[2]), 10)
+        self.assertEqual(len(assisted.call_args.args[2]), 15)
+
+    @patch('ui.game_flow.st')
+    @patch('ui.game_flow.load_questions')
+    @patch('ui.game_flow.assisted_candidates', return_value=['q1', 'q2'])
+    @patch('services.question_bank.random.choice', side_effect=lambda items: items[0])
+    def test_reserved_questions_remain_usable_when_random_pool_is_empty(self, _choice, assisted, load, _st):
+        load.return_value = self.questions[:3]
+        self.state['consecutive_question_skips'] = 4
+        self.flow._prepare_question(self.room, self.state, 'prefill', notify=True, force=True)
+        self.assertEqual(self.state['question']['question_id'], 'q1')
+        self.flow._prepare_question(self.room, self.state, 'prefill', notify=True, force=True)
+        self.assertEqual(self.state['question']['question_id'], 'q2')
+        self.assertEqual(assisted.call_count, 1)
 
     @patch('ui.game_flow.st')
     @patch('ui.game_flow.load_questions')
@@ -81,10 +94,11 @@ class AssistedSamplingTests(unittest.TestCase):
 
     @patch('ui.game_flow.st')
     def test_changing_setup_resets_assisted_batch_and_skip_count(self, _st):
-        self.state.update(consecutive_question_skips=7, assisted_candidate_ids=['q1'])
+        self.state.update(consecutive_question_skips=7, assisted_candidate_ids=['q1'], assisted_next_source='random')
         self.flow._clear_question_draft(SimpleNamespace(room_code='TEST'), self.state)
         self.assertEqual(self.state['consecutive_question_skips'], 0)
         self.assertEqual(self.state['assisted_candidate_ids'], [])
+        self.assertEqual(self.state['assisted_next_source'], 'ai')
 
     @patch('services.assisted_sampling.validate_vector_cache', side_effect=ValueError('missing vectors'))
     @patch('services.assisted_sampling.get_llm')

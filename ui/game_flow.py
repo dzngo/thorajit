@@ -190,6 +190,7 @@ class GameFlow:
         state["consecutive_question_skips"] = 0
         state["assisted_candidate_ids"] = []
         state["assisted_retry_after_skip"] = 5
+        state["assisted_next_source"] = "ai"
         state["question_candidates"] = []
         state["current_candidate_index"] = 0
         if clear_widgets:
@@ -2229,8 +2230,10 @@ class GameFlow:
         skip_count = int(state.get("consecutive_question_skips", 0))
         retry_after = int(state.get("assisted_retry_after_skip", 5))
         assisted_unavailable = skip_count >= 5 and skip_count < retry_after and not assisted_ids
+        next_source = state.get("assisted_next_source", "ai")
+        used_assisted = False
         if skip_count >= 5 and eligible:
-            if not assisted_ids and skip_count >= retry_after:
+            if next_source == "ai" and not assisted_ids and skip_count >= retry_after:
                 bank_by_id = {item["id"]: item for item in bank}
                 history = [
                     {"action": item["action"], "question": bank_by_id[item["question_id"]]["text"]}
@@ -2250,10 +2253,18 @@ class GameFlow:
                     assisted_ids = []
                     assisted_unavailable = True
                     state["assisted_retry_after_skip"] = skip_count + 5
-            if assisted_ids:
+            if next_source == "ai" and assisted_ids:
                 candidate = eligible_by_id[assisted_ids[0]]
+                used_assisted = True
         if candidate is None:
-            candidate = sample_question(bank, theme, level, seen, confirmed)
+            reserved = set(assisted_ids)
+            random_candidates = [item for item in eligible if item['id'] not in reserved]
+            if random_candidates:
+                candidate = sample_question(random_candidates, theme, level, [], [])
+            elif assisted_ids:
+                # When the pool is small, do not report exhaustion while reserved questions remain.
+                candidate = eligible_by_id[assisted_ids[0]]
+                used_assisted = True
         state["assisted_candidate_ids"] = assisted_ids
         if candidate is None:
             state["question"] = None
@@ -2322,6 +2333,8 @@ class GameFlow:
         seen.append(candidate["id"])
         if state.get("assisted_candidate_ids") and state["assisted_candidate_ids"][0] == candidate["id"]:
             state["assisted_candidate_ids"] = state["assisted_candidate_ids"][1:]
+        if skip_count >= 5:
+            state["assisted_next_source"] = "random" if used_assisted else "ai"
         if state.get("game_style") == "hot_seat":
             state["hot_seat_vote_id"] = str(uuid.uuid4())
             state["hot_seat_votes"] = {}
