@@ -9,47 +9,59 @@ from ui.game_flow import GameFlow
 
 
 class TwoPlayerTests(unittest.TestCase):
-    def new_state(self, target=3):
+    def test_judgment_scores_for_both_levels_and_recap(self):
+        for level, multiplier in [('shallow', 1), ('deep', 2)]:
+            for judgment, base in [('even_better', 3), ('exactly', 2), ('almost', 1), ('not_quite', 0)]:
+                with self.subTest(level=level, judgment=judgment):
+                    state = self.new_state(target=100)
+                    state['selected_level'] = level
+                    judge_answer(state, 'a', 'b', judgment)
+                    self.assertEqual(state['scores']['b'], base * multiplier)
+                    self.assertEqual(state['round_summary']['judgment'], judgment)
+                    self.assertEqual(state['completed_rounds'][0]['judgment'], judgment)
+                    self.assertEqual(state['round_summary']['correct'], base > 0)
+
+    def new_state(self, target=2):
         return {'scores': {'a': 0, 'b': 0}, 'max_score': target, 'round': 1,
                 'selected_level': 'deep', 'answer_submissions': {'a': 'same', 'b': 'same'},
                 'completed_rounds': [], 'round_summary': None}
 
     def test_target_ends_game_without_equal_turns_and_judgment_is_idempotent(self):
         state = self.new_state()
-        judge_answer(state, 'a', 'b', True)
-        self.assertEqual(state['scores'], {'a': 0, 'b': 3})
+        judge_answer(state, 'a', 'b', 'almost')
+        self.assertEqual(state['scores'], {'a': 0, 'b': 2})
         self.assertEqual(state['round_summary']['winners'], ['b'])
-        judge_answer(state, 'a', 'b', True)
-        self.assertEqual(state['scores']['b'], 3)
+        judge_answer(state, 'a', 'b', 'almost')
+        self.assertEqual(state['scores']['b'], 2)
         self.assertEqual(len(state['completed_rounds']), 1)
         self.assertEqual(player_statistics(state, 'b')['accuracy'], 1.0)
 
     def test_equal_high_scores_remain_a_tie(self):
         state = self.new_state()
-        state['scores']['a'] = 3
-        judge_answer(state, 'a', 'b', True)
+        state['scores']['a'] = 2
+        judge_answer(state, 'a', 'b', 'almost')
         self.assertEqual(set(state['round_summary']['winners']), {'a', 'b'})
 
     def test_shallow_wrong_and_requires_both_answers(self):
         state = self.new_state(target=1)
         state['selected_level'] = 'shallow'
-        judge_answer(state, 'a', 'b', False)
+        judge_answer(state, 'a', 'b', 'not_quite')
         self.assertEqual(state['scores']['b'], 0)
         state['round_summary'] = None
         state['answer_submissions'] = {'a': 'answer'}
         with self.assertRaises(ValueError):
-            judge_answer(state, 'a', 'b', True)
+            judge_answer(state, 'a', 'b', 'almost')
 
     def test_exceeding_target_ends_game(self):
         state = self.new_state(target=2)
-        judge_answer(state, 'a', 'b', True)
+        judge_answer(state, 'a', 'b', 'almost')
         self.assertEqual(state['round_summary']['winners'], ['b'])
-        self.assertEqual(state['scores'], {'a': 0, 'b': 3})
+        self.assertEqual(state['scores'], {'a': 0, 'b': 2})
 
     def test_custom_target_of_thirty_ends_on_reaching_it(self):
         state = self.new_state(target=30)
-        state['scores'] = {'a': 20, 'b': 27}
-        judge_answer(state, 'a', 'b', True)
+        state['scores'] = {'a': 20, 'b': 28}
+        judge_answer(state, 'a', 'b', 'almost')
         self.assertEqual(state['scores']['b'], 30)
         self.assertEqual(state['round_summary']['winners'], ['b'])
 
@@ -69,7 +81,7 @@ class TwoPlayerTests(unittest.TestCase):
         flow = GameFlow(Mock(), Mock(), Mock())
         room = SimpleNamespace(players=[SimpleNamespace(player_id='a', name='A < B'), SimpleNamespace(player_id='b', name='Bee')])
         state = self.new_state()
-        judge_answer(state, 'a', 'b', True)
+        judge_answer(state, 'a', 'b', 'almost')
         result = flow._build_two_player_statistics_html(room, state)
         self.assertIn('A &lt; B as Listener', result)
         self.assertIn('1 of 1 correct · 100%', result)

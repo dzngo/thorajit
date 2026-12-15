@@ -37,6 +37,22 @@ elif state['phase'] == 'reveal':
 
 
 class TwoPlayerUITests(unittest.TestCase):
+    def test_judgment_choices_score_and_appear_in_reveal(self):
+        for level, multiplier in [('shallow', 1), ('deep', 2)]:
+            for key, label, base in [('even_better', 'Even better!', 3), ('exactly', 'Exactly!', 2),
+                                     ('almost', 'Almost!', 1), ('not_quite', 'Not quite', 0)]:
+                with self.subTest(level=level, judgment=key):
+                    app = AppTest.from_string(APP).run()
+                    app.session_state.game.update(phase='judgment', selected_level=level,
+                        answer_submissions={'a': 'Tea', 'b': 'Coffee'}, max_score=100)
+                    app.run()
+                    self.assertIn(f'{label} · +{base * multiplier}', [button.label for button in app.button])
+                    app.button(key=f'TEST_judgment_{key}').click().run()
+                    self.assertEqual(app.session_state.game['scores']['b'], base * multiplier)
+                    app.run()
+                    self.assertTrue(any(label in item.value for item in app.get('html')))
+                    self.assertFalse(app.exception)
+
     def test_confirmed_question_context_is_visible_to_both_players_in_each_phase(self):
         app = AppTest.from_string(APP).run()
         for phase in ('answer_entry', 'judgment', 'reveal'):
@@ -110,9 +126,9 @@ class TwoPlayerUITests(unittest.TestCase):
         self.assertNotIn('Same answer', [item.value for item in app.markdown])
         app.session_state['player'] = 'a'
         app.run()
-        self.assertIn('Correct', [button.label for button in app.button])
-        app.button(key='TEST_judgment_correct').click().run()
-        self.assertEqual(app.session_state['game']['scores'], {'a': 0, 'b': 3})
+        self.assertIn('Exactly! · +4', [button.label for button in app.button])
+        app.button(key='TEST_judgment_exactly').click().run()
+        self.assertEqual(app.session_state['game']['scores'], {'a': 0, 'b': 4})
         self.assertEqual(app.session_state['game']['phase'], 'reveal')
         self.assertEqual(app.session_state['game']['round_summary']['winners'], ['b'])
         self.assertFalse(app.exception)

@@ -3,10 +3,16 @@
 from __future__ import annotations
 
 
-def judge_answer(state: dict, storyteller_id: str, listener_id: str, correct: bool) -> None:
+JUDGMENTS = {'even_better': ('Even better!', 3), 'exactly': ('Exactly!', 2),
+             'almost': ('Almost!', 1), 'not_quite': ('Not quite', 0)}
+
+
+def judge_answer(state: dict, storyteller_id: str, listener_id: str, judgment: str) -> None:
     """Record one judgment exactly once, then check the target."""
     if state.get("round_summary"):
         return
+    if judgment not in JUDGMENTS:
+        raise ValueError("Choose a valid judgment.")
     submissions = state.get("answer_submissions") or {}
     if (
         storyteller_id == listener_id
@@ -17,7 +23,8 @@ def judge_answer(state: dict, storyteller_id: str, listener_id: str, correct: bo
     level = state.get("selected_level")
     if level not in ("shallow", "deep"):
         raise ValueError("A valid question level is required.")
-    points = (1 if level == "shallow" else 3) if correct else 0
+    points = JUDGMENTS[judgment][1] * (2 if level == "deep" else 1)
+    correct = points > 0
     scores = state.setdefault("scores", {})
     scores[listener_id] = scores.get(listener_id, 0) + points
     record = {
@@ -26,6 +33,7 @@ def judge_answer(state: dict, storyteller_id: str, listener_id: str, correct: bo
         "listener_id": listener_id,
         "level": level,
         "correct": correct,
+        "judgment": judgment,
         "points": points,
         "theme": state.get("selected_theme"),
         "question": (state.get("question") or {}).get("question", ""),
@@ -37,7 +45,7 @@ def judge_answer(state: dict, storyteller_id: str, listener_id: str, correct: bo
     if scores and max(scores.values()) >= state["max_score"]:
         high = max(scores.values())
         winners = [pid for pid, score in scores.items() if score == high]
-    state["round_summary"] = {"correct": correct, "listener_id": listener_id, "points": points, "winners": winners}
+    state["round_summary"] = {"correct": correct, "judgment": judgment, "listener_id": listener_id, "points": points, "winners": winners}
     state["phase"] = "reveal"
 
 

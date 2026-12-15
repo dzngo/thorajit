@@ -15,7 +15,7 @@ import streamlit as st
 
 from models import DEEP_ONLY_THEMES, DEFAULT_THEMES, Level, Player, Room
 from services.game_service import GameService, GameStateConflictError, LeaveWouldEndGame
-from services.two_player_game import judge_answer, player_statistics
+from services.two_player_game import JUDGMENTS, judge_answer, player_statistics
 from services.assisted_sampling import assisted_candidates
 from services.llm_service import LLMService
 from services.room_service import RoomService
@@ -1133,13 +1133,12 @@ class GameFlow:
                 f'<div class="{card_class}"><span class="judgment-author">{html.escape(label)}</span>'
                 f'<div class="judgment-answer">{html.escape(str(answer))}</div></div>'
             )
-        st.html(f'<div class="decision-prompt">Does {html.escape(listener.name)}\'s answer match what you meant?</div>')
-        if st.button("Correct", key=f"{room.room_code}_judgment_correct", type="primary", width="stretch"):
-            judge_answer(state, storyteller_id, listener.player_id, True)
-            self._save_state(room, state)
-        if st.button("Not quite", key=f"{room.room_code}_judgment_incorrect", type="primary", width="stretch"):
-            judge_answer(state, storyteller_id, listener.player_id, False)
-            self._save_state(room, state)
+        st.html(f'<div class="decision-prompt">How well does {html.escape(listener.name)}\'s answer fit you?</div>')
+        multiplier = 2 if self._current_level_value(state) == "deep" else 1
+        for judgment, (label, base_points) in JUDGMENTS.items():
+            if st.button(f"{label} · +{base_points * multiplier}", key=f"{room.room_code}_judgment_{judgment}", width="stretch"):
+                judge_answer(state, storyteller_id, listener.player_id, judgment)
+                self._save_state(room, state)
 
     def _render_two_player_reveal(
         self,
@@ -1190,7 +1189,7 @@ class GameFlow:
                 f'<div class="{card_class}"><div class="vote-content">{answer}</div>'
                 f'<span class="vote-author">{author}</span></div>'
             )
-        visual.decision_status(bool(summary.get("correct")))
+        visual.decision_status(summary.get("judgment", bool(summary.get("correct"))))
         with st.container(border=True, key="card_two_player_points"):
             st.markdown("**Points this round**")
             points_by_player = {
@@ -1617,7 +1616,7 @@ class GameFlow:
                     f'<div class="{card_class}"><div class="vote-content">{answer}</div>'
                     f'<span class="vote-author">{author}</span></div>'
                 )
-            visual.decision_status(bool(round_data.get("correct")))
+            visual.decision_status(round_data.get("judgment", bool(round_data.get("correct"))))
         elif round_data.get("options"):
             self._render_reveal_choices(round_data["options"], round_data.get("guesses") or {}, lookup)
         else:
