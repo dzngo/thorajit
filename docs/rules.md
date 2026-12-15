@@ -39,7 +39,7 @@ The approved visual and interaction decisions, including loading states and the 
 
 ### 1.4 Scoring Details
 
-In two-player mode, both players submit answers privately. The Storyteller judges the Listener's answer; a correct Shallow answer earns the Listener 1 point and a correct Deep answer earns 3. Matching answers are allowed. The game ends when a player reaches or exceeds the target score. The highest score wins, or equal scores tie. Incomplete rounds award no points.
+In two-player mode, both players submit answers privately. The Storyteller judges the Listener's answer: **Even better!** awards 3 base points when the Listener's answer fits better than the Storyteller's own; **Exactly!** awards 2, **Almost!** awards 1, and **Not quite** awards 0. Shallow uses the base points; Deep doubles them. Matching answers are allowed. The game ends when a player reaches or exceeds the target score. The highest score wins, or equal scores tie. Incomplete rounds award no points. Any judgment earning points counts as correct in the Listener accuracy statistics.
 
 Standard mode depth multiplier:
 - **Shallow = x1**

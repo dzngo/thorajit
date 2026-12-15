@@ -47,7 +47,8 @@ class Router:
         ### Two-player mode
         - Both players answer independently; matching answers are allowed.
         - The Storyteller judges whether the Listener's answer is correct.
-        - Correct answers earn the Listener 1 point for Shallow or 3 points for Deep.
+        - The Storyteller chooses **Even better!** (3 points), **Exactly!** (2), **Almost!** (1), or **Not quite** (0). Deep questions double these points.
+        - Choose **Even better!** when the Listener's answer fits you even better than your own.
         - Players alternate roles. The game ends when a player reaches the target score; equal top scores tie.
 
         ---

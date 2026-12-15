@@ -83,7 +83,7 @@ class StandardRoundUITests(unittest.TestCase):
                 next(button for button in app.button if button.label == 'Submit answer').click().run()
                 self.assertFalse(app.exception)
             judge = sessions[storyteller].run()
-            judge.button(key=f'{room.room_code}_judgment_correct').click().run()
+            judge.button(key=f'{room.room_code}_judgment_almost').click().run()
             self.assertFalse(judge.exception)
             self.assertEqual(repo.get_by_code(room.room_code).game_state['phase'], 'reveal')
             self.assertEqual(repo.get_by_code(room.room_code).game_state['round_summary']['winners'], [ids[1]])

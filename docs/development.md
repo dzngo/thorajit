@@ -61,7 +61,7 @@ Standard mode phases:
 5. **Reveal & Scoring** — Show Storyteller answer, listener guesses, and per-round point deltas
 6. **Results** — Final scoreboard and winners, with a read-only round recap accessible to every player. Navigate completed rounds with the arrows or dropdown; each shows its question, answers, authors, and guesses. Older games may lack question or answer snapshots.
 
-In two-player mode, both players submit answers, then the Storyteller judges the Listener's answer before reveal. The final results show each player's Listener accuracy and correct answers by level.
+In two-player mode, both players submit answers, then the Storyteller chooses Even better!, Exactly!, Almost!, or Not quite before reveal. The Listener receives 3, 2, 1, or 0 base points, doubled for Deep. The final results count all positive judgments as correct and show each player's Listener accuracy and correct answers by level; older yes/no judgments remain readable.
 
 
 

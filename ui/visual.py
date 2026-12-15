@@ -300,8 +300,15 @@ def apply_style() -> None:
     [class*="_modify_answer_"] div.stButton > button[kind="primary"]:hover {{ background: #53640a; }}
     [class*="_submit_answer_"] div.stButton > button[kind="primary"] {{ background: #63750c; border-color: #4e5f08; box-shadow: 0 5px 0 #4d5c09; }}
     [class*="_submit_answer_"] div.stButton > button[kind="primary"]:hover {{ background: #53640a; }}
-    [class*="_judgment_correct"] div.stButton > button[kind="primary"] {{ background: #63750c; border-color: #4e5f08; box-shadow: 0 5px 0 #4d5c09; }}
-    [class*="_judgment_correct"] div.stButton > button[kind="primary"]:hover {{ background: #53640a; }}
+    [class*="_judgment_even_better"] div.stButton > button {{ background: #4f650f; border-color: #394b09; color: #fff8e9; box-shadow: 0 4px 0 #394b09; }}
+    [class*="_judgment_exactly"] div.stButton > button {{ background: #758b36; border-color: #566a26; color: #fff8e9; box-shadow: 0 4px 0 #566a26; }}
+    [class*="_judgment_almost"] div.stButton > button {{ background: #e4bb63; border-color: #a97924; color: #603112; box-shadow: 0 4px 0 #a97924; }}
+    [class*="_judgment_not_quite"] div.stButton > button {{ background: #d59278; border-color: #a45e4c; color: #4c2418; box-shadow: 0 4px 0 #a45e4c; }}
+    [class*="_judgment_even_better"] div.stButton > button:hover {{ background: #607a19; color: #fff8e9; }}
+    [class*="_judgment_exactly"] div.stButton > button:hover {{ background: #637a2a; color: #fff8e9; }}
+    [class*="_judgment_almost"] div.stButton > button:hover {{ background: #f0c978; color: #603112; }}
+    [class*="_judgment_not_quite"] div.stButton > button:hover {{ background: #e2a38d; color: #4c2418; }}
+    [class*="_judgment_"] div.stButton > button p {{ color: inherit; }}
     [class*="_next_turn_action"] div.stButton > button[kind="primary"],
     [class*="_view_results"] div.stButton > button[kind="primary"],
     .st-key-results_return_lobby div.stButton > button[kind="primary"],
@@ -521,8 +528,9 @@ def winner_announcement(players: list, scores: dict) -> None:
       <div class="winner-list" style="--winner-rows:{min(len(players), 5)}" role="region" tabindex="0" aria-label="Winners">{rows}</div></section>''')
 
 
-def decision_status(correct: bool) -> None:
+def decision_status(judgment: str | bool) -> None:
     """Show the Storyteller's decision as a status rather than an action."""
-    label = "✓ Correct!" if correct else "Not quite"
-    style = "decision-status correct" if correct else "decision-status"
+    from services.two_player_game import JUDGMENTS
+    label = JUDGMENTS[judgment][0] if isinstance(judgment, str) and judgment in JUDGMENTS else ("✓ Correct!" if judgment is True else "Not quite")
+    style = "decision-status correct" if judgment is True or (isinstance(judgment, str) and judgment != "not_quite") else "decision-status"
     st.html(f'<div class="{style}" role="status">{label}</div>')

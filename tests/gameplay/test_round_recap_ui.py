@@ -58,7 +58,7 @@ class RoundRecapTests(unittest.TestCase):
         pair = {'round': 1, 'question': {'question': 'What matters?'}, 'selected_level': 'deep',
                 'answer_submissions': {'a': 'Trust', 'b': 'Kindness'}, 'scores': {'a': 0, 'b': 0},
                 'max_score': 10}
-        judge_answer(pair, 'a', 'b', True)
+        judge_answer(pair, 'a', 'b', 'exactly')
         self.assertEqual(pair['completed_rounds'][0]['question'], 'What matters?')
         self.assertEqual(pair['completed_rounds'][0]['answers'], {'a': 'Trust', 'b': 'Kindness'})
 
