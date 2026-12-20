@@ -1134,9 +1134,8 @@ class GameFlow:
                 f'<div class="judgment-answer">{html.escape(str(answer))}</div></div>'
             )
         st.html(f'<div class="decision-prompt">How well does {html.escape(listener.name)}\'s answer fit you?</div>')
-        multiplier = 2 if self._current_level_value(state) == "deep" else 1
-        for judgment, (label, base_points) in JUDGMENTS.items():
-            if st.button(f"{label} · +{base_points * multiplier}", key=f"{room.room_code}_judgment_{judgment}", width="stretch"):
+        for judgment, (label, _) in JUDGMENTS.items():
+            if st.button(label, key=f"{room.room_code}_judgment_{judgment}", width="stretch"):
                 judge_answer(state, storyteller_id, listener.player_id, judgment)
                 self._save_state(room, state)
 

@@ -17,6 +17,7 @@ from models import (
 )
 from storage.room_repository import RoomCodeExistsError, RoomNameExistsError, RoomRepository
 from services.player_emoji import emoji_key, validate_emoji
+from services.migration_drain import ensure_new_games_allowed
 
 
 class RoomServiceError(Exception):
@@ -103,6 +104,7 @@ class RoomService:
         )
         while True:
             try:
+                ensure_new_games_allowed()
                 self.repository.create(room)
                 return room
             except RoomNameExistsError as exc:

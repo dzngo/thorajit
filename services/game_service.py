@@ -13,6 +13,7 @@ from models import (
     Room,
 )
 from services.room_service import RoomService
+from services.migration_drain import ensure_new_games_allowed
 
 
 def _player_scores(players: List[Player]) -> Dict[str, int]:
@@ -133,6 +134,7 @@ class GameService:
 
     def start_game(self, room: Room) -> Room:
         def start(latest: Room) -> None:
+            ensure_new_games_allowed()
             if latest.started:
                 raise ValueError("This game has already started.")
             if len(latest.players) < 2:
