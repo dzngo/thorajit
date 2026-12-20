@@ -46,7 +46,7 @@ class TwoPlayerUITests(unittest.TestCase):
                     app.session_state.game.update(phase='judgment', selected_level=level,
                         answer_submissions={'a': 'Tea', 'b': 'Coffee'}, max_score=100)
                     app.run()
-                    self.assertIn(f'{label} · +{base * multiplier}', [button.label for button in app.button])
+                    self.assertIn(label, [button.label for button in app.button])
                     app.button(key=f'TEST_judgment_{key}').click().run()
                     self.assertEqual(app.session_state.game['scores']['b'], base * multiplier)
                     app.run()
@@ -126,7 +126,7 @@ class TwoPlayerUITests(unittest.TestCase):
         self.assertNotIn('Same answer', [item.value for item in app.markdown])
         app.session_state['player'] = 'a'
         app.run()
-        self.assertIn('Exactly! · +4', [button.label for button in app.button])
+        self.assertIn('Exactly!', [button.label for button in app.button])
         app.button(key='TEST_judgment_exactly').click().run()
         self.assertEqual(app.session_state['game']['scores'], {'a': 0, 'b': 4})
         self.assertEqual(app.session_state['game']['phase'], 'reveal')

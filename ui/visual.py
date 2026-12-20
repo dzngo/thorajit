@@ -296,6 +296,10 @@ def apply_style() -> None:
     .decision-status {{ border: 2px solid #98501c; border-radius: 24px; padding: .85rem 1rem;
       background: #f8e2b5; color: #603112; font-size: 1.3rem; font-weight: 900; text-align: center; }}
     .decision-status.correct {{ border-color: #63750c; background: #e0e9b0; color: #354300; }}
+    .decision-status.even_better {{ background: #4f650f; border-color: #394b09; color: #fff8e9; }}
+    .decision-status.exactly {{ background: #758b36; border-color: #566a26; color: #fff8e9; }}
+    .decision-status.almost {{ background: #e4bb63; border-color: #a97924; color: #603112; }}
+    .decision-status.not_quite {{ background: #d59278; border-color: #a45e4c; color: #4c2418; }}
     [class*="_modify_answer_"] div.stButton > button[kind="primary"] {{ background: #63750c; border-color: #4e5f08; box-shadow: 0 5px 0 #4d5c09; }}
     [class*="_modify_answer_"] div.stButton > button[kind="primary"]:hover {{ background: #53640a; }}
     [class*="_submit_answer_"] div.stButton > button[kind="primary"] {{ background: #63750c; border-color: #4e5f08; box-shadow: 0 5px 0 #4d5c09; }}
@@ -532,5 +536,8 @@ def decision_status(judgment: str | bool) -> None:
     """Show the Storyteller's decision as a status rather than an action."""
     from services.two_player_game import JUDGMENTS
     label = JUDGMENTS[judgment][0] if isinstance(judgment, str) and judgment in JUDGMENTS else ("✓ Correct!" if judgment is True else "Not quite")
-    style = "decision-status correct" if judgment is True or (isinstance(judgment, str) and judgment != "not_quite") else "decision-status"
+    if isinstance(judgment, str) and judgment in JUDGMENTS:
+        style = f"decision-status {judgment}"
+    else:
+        style = "decision-status correct" if judgment is True else "decision-status"
     st.html(f'<div class="{style}" role="status">{label}</div>')
